@@ -18,6 +18,38 @@ export interface CourseData {
   highlights: string[];
   statusNotice: string;
   isDraft: boolean;
+  syllabusModules?: {
+    moduleNumber: number;
+    title: string;
+    description: string;
+    topics: string[];
+  }[];
+  learningOutcomes?: string[];
+}
+
+export interface ResourceItem {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  badge: string;
+  isUpcoming: boolean;
+}
+
+export interface ArticleItem {
+  slug: string;
+  title: string;
+  category: string;
+  summary: string;
+  readTime: string;
+  isDraft: boolean;
+  content: string[];
+}
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+  category: string;
 }
 
 export interface Dictionary {
@@ -30,13 +62,16 @@ export interface Dictionary {
     description: string;
   };
   nav: {
+    home: string;
     courses: string;
     about: string;
     methodology: string;
     teachers: string;
     resources: string;
+    blog: string;
     testimonials: string;
     contact: string;
+    faq: string;
     studentPortal: string;
     whatsappConsult: string;
   };
@@ -116,5 +151,145 @@ export interface Dictionary {
     copyright: string;
     privacy: string;
     terms: string;
+    faq: string;
+    blog: string;
+  };
+  // Dedicated Pages
+  aboutPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    visionTitle: string;
+    visionText: string;
+    missionTitle: string;
+    missionText: string;
+    philosophyTitle: string;
+    philosophyNotice: string; // "Proposed concepts pending academy-owner approval"
+    pillars: {
+      title: string;
+      description: string;
+      status: string;
+    }[];
+    governanceTitle: string;
+    governanceText: string;
+    governanceNotice: string;
+  };
+  teachersPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    honestyNotice: string; // Explains zero-fabrication policy
+    criteriaTitle: string;
+    criteriaSubtitle: string;
+    criteriaList: {
+      title: string;
+      desc: string;
+    }[];
+    placeholderTitle: string;
+    placeholderDesc: string;
+    joinTitle: string;
+    joinDesc: string;
+    joinCta: string;
+  };
+  coursesPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    draftBanner: string;
+    searchPlaceholder: string;
+    allCategories: string;
+    allLevels: string;
+    viewCourseBtn: string;
+    preRegisterBtn: string;
+  };
+  courseDetailPage: {
+    draftNotice: string;
+    curriculumTitle: string;
+    curriculumNotice: string;
+    outcomesTitle: string;
+    prerequisitesTitle: string;
+    prerequisitesPending: string;
+    admissionsNotice: string;
+    inquireBtn: string;
+    whatsappBtn: string;
+    backToCourses: string;
+  };
+  resourcesPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    notice: string;
+    upcomingNotice: string;
+    resources: ResourceItem[];
+  };
+  blogPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    editorialNotice: string;
+    readTimeLabel: string;
+    readMoreBtn: string;
+    backToArticles: string;
+    articles: ArticleItem[];
+  };
+  contactPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    formTitle: string;
+    formSubtitle: string;
+    fullNameLabel: string;
+    emailLabel: string;
+    phoneLabel: string;
+    typeLabel: string;
+    typeGeneral: string;
+    typeAdmissions: string;
+    typePreReg: string;
+    typeTeacher: string;
+    courseLabel: string;
+    courseOptional: string;
+    subjectLabel: string;
+    messageLabel: string;
+    submitBtn: string;
+    submittingBtn: string;
+    successMessage: string;
+    errorMessage: string;
+    rateLimitMessage: string;
+    channelsTitle: string;
+    whatsappTitle: string;
+    whatsappUnavailable: string;
+    emailTitle: string;
+    emailUnavailable: string;
+    officeHoursTitle: string;
+    officeHoursUnavailable: string;
+    responseCommitmentTitle: string;
+    responseCommitmentUnavailable: string;
+    disclaimer: string;
+  };
+  faqPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    notice: string;
+    faqs: FaqItem[];
+  };
+  legalPages: {
+    draftNotice: string;
+    privacy: {
+      title: string;
+      subtitle: string;
+      sections: {
+        heading: string;
+        content: string;
+      }[];
+    };
+    terms: {
+      title: string;
+      subtitle: string;
+      sections: {
+        heading: string;
+        content: string;
+      }[];
+    };
   };
 }

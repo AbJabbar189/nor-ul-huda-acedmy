@@ -23,6 +23,7 @@ from app.models.curriculum import (
 )
 from app.models.enrollment import Enrollment
 from app.models.payment import Payment, PaymentAccountConfig
+from app.models.inquiry import Inquiry
 from app.models.audit import AuditLog
 
 __all__ = [
@@ -46,5 +47,6 @@ __all__ = [
     "Enrollment",
     "Payment",
     "PaymentAccountConfig",
+    "Inquiry",
     "AuditLog",
 ]

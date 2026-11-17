@@ -1,0 +1,157 @@
+import React from "react";
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import type { Metadata } from "next";
+import { Locale } from "../../../lib/types";
+import { dictionaries } from "../../../content/translations";
+import { Breadcrumbs } from "../../../components/ui/Breadcrumbs";
+import { Badge } from "../../../components/ui/Badge";
+import { Button } from "../../../components/ui/Button";
+import { ShieldCheck, GraduationCap, CheckCircle2, Clock, UserPlus, ArrowRight, ArrowLeft } from "lucide-react";
+
+export function generateStaticParams() {
+  return [{ locale: "ur" }, { locale: "ar" }, { locale: "en" }];
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (locale !== "ur" && locale !== "ar" && locale !== "en") return {};
+  const dict = dictionaries[locale as Locale];
+  return {
+    title: dict.teachersPage.title,
+    description: dict.teachersPage.subtitle,
+  };
+}
+
+export default async function TeachersPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (locale !== "ur" && locale !== "ar" && locale !== "en") notFound();
+
+  const currentLocale = locale as Locale;
+  const dict = dictionaries[currentLocale];
+  const t = dict.teachersPage;
+  const isRtl = currentLocale === "ur" || currentLocale === "ar";
+  const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
+
+  return (
+    <div className="py-8 sm:py-12 bg-[#F7FAF5]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Breadcrumbs */}
+        <Breadcrumbs
+          locale={currentLocale}
+          homeLabel={dict.nav.home}
+          items={[{ label: t.title }]}
+        />
+
+        {/* Hero Section */}
+        <div className="mt-4 mb-12 text-center max-w-3xl mx-auto">
+          <Badge variant="olive" size="md" className="mb-4">
+            {t.badge}
+          </Badge>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] tracking-tight mb-4">
+            {t.title}
+          </h1>
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed">
+            {t.subtitle}
+          </p>
+        </div>
+
+        {/* Academic Honesty Notice (Zero-Fabrication Commitment) */}
+        <div className="rounded-2xl border-2 border-[#0A5F42]/20 bg-white p-6 sm:p-8 mb-12 shadow-xs">
+          <div className="flex items-start gap-4">
+            <div className="w-10 h-10 rounded-xl bg-[#EAF2E7] text-[#0A5F42] flex items-center justify-center shrink-0 mt-0.5">
+              <ShieldCheck className="w-5 h-5 text-[#008102]" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-[#0A5F42] mb-1.5">
+                {dict.facultySection.title}
+              </h2>
+              <p className="text-sm sm:text-base text-[#4A5E52] leading-relaxed">
+                {t.honestyNotice}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Faculty Selection Criteria */}
+        <div className="mb-14">
+          <div className="text-center max-w-2xl mx-auto mb-8">
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#0A5F42] mb-2">
+              {t.criteriaTitle}
+            </h2>
+            <p className="text-sm text-[#4A5E52]">
+              {t.criteriaSubtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            {t.criteriaList.map((item, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl border border-[#DCE6D8] bg-white p-6 shadow-xs flex items-start gap-4"
+              >
+                <div className="w-8 h-8 rounded-lg bg-[#EAF2E7] text-[#0A5F42] flex items-center justify-center shrink-0 mt-0.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#008102]" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-[#1C2921] mb-1.5">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#4A5E52] leading-relaxed">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Current Roster Status: Transparent Placeholder */}
+        <div className="rounded-2xl border border-dashed border-[#68912B]/40 bg-[#EAF2E7]/40 p-8 sm:p-12 text-center mb-14">
+          <div className="w-12 h-12 rounded-full bg-white border border-[#DCE6D8] text-[#68912B] flex items-center justify-center mx-auto mb-4">
+            <Clock className="w-6 h-6" />
+          </div>
+          <h3 className="text-xl font-bold text-[#0A5F42] mb-2">
+            {t.placeholderTitle}
+          </h3>
+          <p className="text-sm sm:text-base text-[#4A5E52] max-w-xl mx-auto leading-relaxed">
+            {t.placeholderDesc}
+          </p>
+        </div>
+
+        {/* Join Faculty Call to Action */}
+        <div className="rounded-2xl bg-white border border-[#DCE6D8] p-8 sm:p-10 shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-xl bg-[#EAF2E7] text-[#0A5F42] flex items-center justify-center shrink-0 mt-0.5">
+              <UserPlus className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-xl font-bold text-[#0A5F42] mb-1.5">
+                {t.joinTitle}
+              </h3>
+              <p className="text-sm text-[#4A5E52] max-w-xl leading-relaxed">
+                {t.joinDesc}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            size="md"
+            href={`/${currentLocale}/contact?type=TEACHING_APPLICATION`}
+            icon={<ArrowIcon className="w-4 h-4" />}
+          >
+            {t.joinCta}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

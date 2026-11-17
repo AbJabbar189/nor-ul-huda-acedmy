@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import admin, auth, courses, health, students
+from app.api.v1.endpoints import admin, auth, courses, health, inquiries, students
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["Health"])
@@ -7,3 +7,4 @@ api_router.include_router(auth.router, tags=["Authentication"])
 api_router.include_router(admin.router, tags=["Administration"])
 api_router.include_router(students.router, tags=["Students"])
 api_router.include_router(courses.router, tags=["Courses"])
+api_router.include_router(inquiries.router, tags=["Inquiries"])

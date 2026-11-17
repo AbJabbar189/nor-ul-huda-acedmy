@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Dictionary, Locale } from "../../lib/types";
+import { siteConfig } from "../../lib/config";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Button } from "../ui/Button";
 import { Menu, X, MessageCircle, User } from "lucide-react";
@@ -17,14 +18,18 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navLinks = [
-    { label: dict.nav.courses, href: `#courses` },
-    { label: dict.nav.about, href: `#about` },
-    { label: dict.nav.methodology, href: `#methodology` },
-    { label: dict.nav.teachers, href: `#teachers` },
-    { label: dict.nav.resources, href: `#resources` },
-    { label: dict.nav.testimonials, href: `#testimonials` },
-    { label: dict.nav.contact, href: `#contact` },
+    { label: dict.nav.courses, href: `/${locale}/courses` },
+    { label: dict.nav.about, href: `/${locale}/about` },
+    { label: dict.nav.teachers, href: `/${locale}/teachers` },
+    { label: dict.nav.resources, href: `/${locale}/resources` },
+    { label: dict.nav.blog, href: `/${locale}/blog` },
+    { label: dict.nav.faq, href: `/${locale}/faq` },
+    { label: dict.nav.contact, href: `/${locale}/contact` },
   ];
+
+  const whatsappHref = siteConfig.whatsappNumber
+    ? `https://wa.me/${siteConfig.whatsappNumber}?text=Assalamu%20Alaikum%20Noorul%20Huda%20Academy`
+    : `/${locale}/contact`;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#DCE6D8] bg-[#F7FAF5]/95 backdrop-blur-md transition-all">
@@ -56,15 +61,15 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6" aria-label="Main Navigation">
+          <nav className="hidden xl:flex items-center gap-5" aria-label="Main Navigation">
             {navLinks.map((link) => (
-              <a
+              <Link
                 key={link.href}
                 href={link.href}
                 className="text-sm font-medium text-[#1C2921] hover:text-[#0A5F42] transition-colors py-1"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
           </nav>
 
@@ -75,8 +80,8 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
             <Button
               variant="whatsapp"
               size="sm"
-              href="https://wa.me/?text=Assalam-o-Alaikum%20Noorul%20Huda%20Academy"
-              external
+              href={whatsappHref}
+              external={Boolean(siteConfig.whatsappNumber)}
               icon={<MessageCircle className="w-4 h-4" />}
             >
               {dict.nav.whatsappConsult}
@@ -93,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
           </div>
 
           {/* Mobile Menu & Language Toggle */}
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex items-center gap-2 xl:hidden">
             <LanguageSwitcher currentLocale={locale} />
             <button
               type="button"
@@ -110,25 +115,25 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-md animate-in slide-in-from-top-2">
+        <div className="xl:hidden border-b border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-md animate-in slide-in-from-top-2">
           <nav className="flex flex-col gap-2 pb-4">
             {navLinks.map((link) => (
-              <a
+              <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2.5 rounded-lg text-base font-medium text-[#1C2921] hover:bg-[#EAF2E7] hover:text-[#0A5F42] transition-colors"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
           </nav>
           <div className="flex flex-col gap-2 pt-2 border-t border-[#DCE6D8]">
             <Button
               variant="whatsapp"
               size="md"
-              href="https://wa.me/?text=Assalam-o-Alaikum%20Noorul%20Huda%20Academy"
-              external
+              href={whatsappHref}
+              external={Boolean(siteConfig.whatsappNumber)}
               icon={<MessageCircle className="w-4 h-4" />}
               className="w-full justify-center"
             >

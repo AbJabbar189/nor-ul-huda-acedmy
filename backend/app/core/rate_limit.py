@@ -31,6 +31,7 @@ class SlidingWindowRateLimiter:
 # Shared limiters
 login_rate_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=60)
 reset_rate_limiter = SlidingWindowRateLimiter(max_requests=3, window_seconds=300)
+inquiry_rate_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=600)
 
 
 def check_login_rate_limit(request: Request) -> None:
@@ -48,4 +49,13 @@ def check_reset_rate_limit(request: Request) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many password reset requests. Please try again later.",
+        )
+
+
+def check_inquiry_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    if inquiry_rate_limiter.is_rate_limited(client_ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many inquiry submissions. Please wait a few minutes before submitting another request.",
         )
