@@ -1,0 +1,151 @@
+"use client";
+
+import React, { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { Dictionary, Locale } from "../../lib/types";
+import { LanguageSwitcher } from "./LanguageSwitcher";
+import { Button } from "../ui/Button";
+import { Menu, X, MessageCircle, User } from "lucide-react";
+
+interface NavbarProps {
+  dict: Dictionary;
+  locale: Locale;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const navLinks = [
+    { label: dict.nav.courses, href: `#courses` },
+    { label: dict.nav.about, href: `#about` },
+    { label: dict.nav.methodology, href: `#methodology` },
+    { label: dict.nav.teachers, href: `#teachers` },
+    { label: dict.nav.resources, href: `#resources` },
+    { label: dict.nav.testimonials, href: `#testimonials` },
+    { label: dict.nav.contact, href: `#contact` },
+  ];
+
+  return (
+    <header className="sticky top-0 z-40 w-full border-b border-[#DCE6D8] bg-[#F7FAF5]/95 backdrop-blur-md transition-all">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-20">
+          {/* Logo & Academy Brand */}
+          <Link
+            href={`/${locale}`}
+            className="flex items-center gap-3 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-1"
+          >
+            <div className="relative w-12 h-12 rounded-full overflow-hidden border border-[#DCE6D8] bg-white shadow-xs shrink-0 flex items-center justify-center p-0.5">
+              <Image
+                src="/brand/logo.jpg"
+                alt="Noorul Huda Academy Official Logo"
+                width={48}
+                height={48}
+                className="object-contain w-full h-full"
+                priority
+              />
+            </div>
+            <div className="flex flex-col">
+              <span className="font-bold text-lg leading-tight text-[#0A5F42]">
+                {dict.site.academyName}
+              </span>
+              <span className="text-xs text-[#4A5E52] hidden sm:inline-block">
+                {dict.site.tagline}
+              </span>
+            </div>
+          </Link>
+
+          {/* Desktop Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-6" aria-label="Main Navigation">
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="text-sm font-medium text-[#1C2921] hover:text-[#0A5F42] transition-colors py-1"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          {/* Right Action Island (Language Switcher, WhatsApp, Portal) */}
+          <div className="hidden md:flex items-center gap-3">
+            <LanguageSwitcher currentLocale={locale} />
+
+            <Button
+              variant="whatsapp"
+              size="sm"
+              href="https://wa.me/?text=Assalam-o-Alaikum%20Noorul%20Huda%20Academy"
+              external
+              icon={<MessageCircle className="w-4 h-4" />}
+            >
+              {dict.nav.whatsappConsult}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              href={`/${locale}/login`}
+              icon={<User className="w-4 h-4" />}
+            >
+              {dict.nav.studentPortal}
+            </Button>
+          </div>
+
+          {/* Mobile Menu & Language Toggle */}
+          <div className="flex items-center gap-2 lg:hidden">
+            <LanguageSwitcher currentLocale={locale} />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="p-2 rounded-lg text-[#1C2921] hover:bg-[#EAF2E7] focus:outline-none focus:ring-2 focus:ring-[#0A5F42]"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Toggle navigation menu"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden border-b border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-md animate-in slide-in-from-top-2">
+          <nav className="flex flex-col gap-2 pb-4">
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-lg text-base font-medium text-[#1C2921] hover:bg-[#EAF2E7] hover:text-[#0A5F42] transition-colors"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+          <div className="flex flex-col gap-2 pt-2 border-t border-[#DCE6D8]">
+            <Button
+              variant="whatsapp"
+              size="md"
+              href="https://wa.me/?text=Assalam-o-Alaikum%20Noorul%20Huda%20Academy"
+              external
+              icon={<MessageCircle className="w-4 h-4" />}
+              className="w-full justify-center"
+            >
+              {dict.nav.whatsappConsult}
+            </Button>
+            <Button
+              variant="outline"
+              size="md"
+              href={`/${locale}/login`}
+              icon={<User className="w-4 h-4" />}
+              className="w-full justify-center"
+            >
+              {dict.nav.studentPortal}
+            </Button>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+};

@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --brand-deep: #0A5F42;
+    --brand-leaf: #008102;
+    --brand-olive: #68912B;
+    --brand-surface: #F7FAF5;
+    --brand-pale: #EAF2E7;
+    --brand-text: #1C2921;
+    --brand-muted: #4A5E52;
+    --brand-border: #DCE6D8;
+  }
+}
+
+@theme {
+  --color-brand-deep: #0A5F42;
+  --color-brand-leaf: #008102;
+  --color-brand-olive: #68912B;
+  --color-brand-surface: #F7FAF5;
+  --color-brand-pale: #EAF2E7;
+  --color-brand-text: #1C2921;
+  --color-brand-muted: #4A5E52;
+  --color-brand-border: #DCE6D8;
+  
+  --font-urdu: var(--font-urdu), "Noto Nastaliq Urdu", "Gulzar", serif;
+  --font-arabic: var(--font-arabic), "Amiri", "Noto Naskh Arabic", serif;
+  --font-english: var(--font-english), "Plus Jakarta Sans", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--brand-surface);
+  color: var(--brand-text);
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+/* Optimal line-height adjustments for Urdu Nastaliq typography to prevent diacritic clipping */
+[dir="rtl"] .font-urdu {
+  line-height: 2.2;
+}
+
+[dir="rtl"] h1.font-urdu,
+[dir="rtl"] h2.font-urdu,
+[dir="rtl"] h3.font-urdu {
+  line-height: 1.85;
+}
+
+[dir="rtl"] .font-arabic {
+  line-height: 1.85;
+}
+
+[dir="ltr"] .font-english {
+  line-height: 1.6;
+}
