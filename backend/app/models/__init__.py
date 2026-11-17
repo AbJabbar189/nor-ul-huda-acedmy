@@ -1,0 +1,46 @@
+from app.db.base import Base
+from app.models.user import (
+    User,
+    Role,
+    Permission,
+    RolePermission,
+    UserRole,
+    StudentProfile,
+    TeacherProfile,
+)
+from app.models.course import (
+    CourseCategory,
+    Course,
+    CourseTranslation,
+)
+from app.models.curriculum import (
+    Module,
+    Lesson,
+    LessonResource,
+    LessonProgress,
+)
+from app.models.enrollment import Enrollment
+from app.models.payment import Payment, PaymentAccountConfig
+from app.models.audit import AuditLog
+
+__all__ = [
+    "Base",
+    "User",
+    "Role",
+    "Permission",
+    "RolePermission",
+    "UserRole",
+    "StudentProfile",
+    "TeacherProfile",
+    "CourseCategory",
+    "Course",
+    "CourseTranslation",
+    "Module",
+    "Lesson",
+    "LessonResource",
+    "LessonProgress",
+    "Enrollment",
+    "Payment",
+    "PaymentAccountConfig",
+    "AuditLog",
+]
