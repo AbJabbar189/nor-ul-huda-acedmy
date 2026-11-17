@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Union
@@ -14,6 +16,17 @@ ph = PasswordHasher(
     hash_len=32,
     salt_len=16,
 )
+
+
+def hash_token(token: str) -> str:
+    """Hash raw tokens using SHA-256 for secure database storage."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def generate_secure_token() -> str:
+    """Generate cryptographically strong URL-safe random token."""
+    return secrets.token_urlsafe(32)
+
 
 
 def hash_password(password: str) -> str:

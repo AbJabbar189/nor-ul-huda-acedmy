@@ -7,6 +7,8 @@ from app.models.user import (
     UserRole,
     StudentProfile,
     TeacherProfile,
+    RefreshToken,
+    PasswordResetToken,
 )
 from app.models.course import (
     CourseCategory,
@@ -32,6 +34,8 @@ __all__ = [
     "UserRole",
     "StudentProfile",
     "TeacherProfile",
+    "RefreshToken",
+    "PasswordResetToken",
     "CourseCategory",
     "Course",
     "CourseTranslation",

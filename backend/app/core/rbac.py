@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Dict, List, Set
+from typing import Dict, List, Set, Optional
 
 
 class RoleEnum(str, Enum):
@@ -112,3 +112,110 @@ ROLE_PERMISSIONS_MAP: Dict[RoleEnum, Set[PermissionEnum]] = {
         PermissionEnum.AUDIT_READ,
     },
 }
+
+
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.db.session import get_db
+from app.models.user import User
+from app.core.security import decode_access_token
+
+security_scheme = HTTPBearer(auto_error=False)
+
+
+async def get_current_user(
+    request: Request,
+    token_auth: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """
+    Extract and validate current authenticated user.
+    Checks Authorization: Bearer <token> header first, then fallback to HttpOnly access_token cookie.
+    """
+    token: Optional[str] = None
+    if token_auth and token_auth.credentials:
+        token = token_auth.credentials
+    elif "access_token" in request.cookies:
+        token = request.cookies.get("access_token")
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired authentication token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user_id = payload["sub"]
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User associated with token not found",
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is deactivated",
+        )
+
+    return user
+
+
+def require_role(*allowed_roles: RoleEnum):
+    """Dependency factory checking that current user possesses at least one of the allowed roles."""
+    async def role_checker(current_user: User = Depends(get_current_user)) -> User:
+        user_role_names = {ur.role.name for ur in current_user.user_roles}
+
+        # SUPER_ADMIN has master override
+        if RoleEnum.SUPER_ADMIN.value in user_role_names:
+            return current_user
+
+        allowed_names = {r.value for r in allowed_roles}
+        if not user_role_names.intersection(allowed_names):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Forbidden: Action requires one of roles: {[r.value for r in allowed_roles]}",
+            )
+        return current_user
+
+    return role_checker
+
+
+def require_permission(required_permission: PermissionEnum):
+    """Dependency factory checking that current user's roles grant the required permission."""
+    async def permission_checker(current_user: User = Depends(get_current_user)) -> User:
+        user_role_names = {ur.role.name for ur in current_user.user_roles}
+
+        if RoleEnum.SUPER_ADMIN.value in user_role_names:
+            return current_user
+
+        granted_permissions: Set[PermissionEnum] = set()
+        for role_name in user_role_names:
+            try:
+                role_enum_val = RoleEnum(role_name)
+                granted_permissions.update(ROLE_PERMISSIONS_MAP.get(role_enum_val, set()))
+            except ValueError:
+                continue
+
+        if required_permission not in granted_permissions:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Forbidden: Missing required permission '{required_permission.value}'",
+            )
+        return current_user
+
+    return permission_checker
+
