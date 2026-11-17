@@ -3,55 +3,46 @@
 ## Status Overview
 - **Project:** Noorul Huda Academy (نور الہدیٰ اکیڈمی)
 - **Architecture:** Modular Monolith (Next.js + FastAPI + PostgreSQL)
-- **Current Phase:** Phase 1 Complete (Brand System, UI/UX Foundations & Trilingual Homepage)
-- **Next Phase:** Phase 2 (Project Architecture & Database Initialization)
+- **Current Phase:** Phase 2 Complete (Modular Backend, Normalized Models, Alembic Migrations, RBAC & Test Suite)
+- **Next Phase:** Phase 3 (Authentication Endpoints & Session/Cookie RBAC Enforcement)
 
 ---
 
 ## Phase Tracker
 
 - [x] **Phase 0: Project Inspection & Requirements**
-  - Workspace audited; confirmed `logo.jpg` with authentic calligraphy and green palette.
+  - Workspace audited; verified official logo and calligraphy.
   - Isolated Git repository initialized at project root.
-  - Architecture blueprint, initial schema, security checklist, and SEO guidelines established.
+  - Architectural blueprint and security standards established.
 - [x] **Phase 1: Brand System, Wireframes & UI/UX Foundations**
-  - Official logo configured in Next.js public brand assets.
-  - Typography system implemented (`Noto Nastaliq Urdu`, `Amiri`, `Plus Jakarta Sans`).
-  - Tailwind CSS brand color palette integrated (`#0A5F42`, `#008102`, `#68912B`, `#F7FAF5`, `#EAF2E7`, `#1C2921`, `#DCE6D8`).
-  - Trilingual language routing implemented (`/ur` default, `/ar`, `/en`, with root `/` redirecting to `/ur`).
-  - Bidirectional RTL/LTR dynamic layout engine with zero layout shift and font preloading.
-  - Reusable accessible UI components: Button, Badge, LanguageSwitcher, Navbar, Footer.
-  - 10 Homepage sections implemented:
-    1. Responsive Header & Navigation
-    2. Hero Section with academy introduction & dual CTAs
-    3. Featured Courses (3 draft courses: Spoken Arabic, Nahw, Sarf)
-    4. About Academy & 4 Core Pillars
-    5. 4-Stage Teaching Methodology
-    6. Faculty & Mentorship Statement (honest, no fabricated credentials)
-    7. Free Learning Study Resources Overview
-    8. Student Reviews & Institutional Integrity Statement (zero fake reviews)
-    9. Advisory Contact & WhatsApp Direct CTA
-    10. Institutional Footer with localized links & copyright
-  - Schema.org structured data (JSON-LD) for `EducationalOrganization` and `Course`.
-  - Next.js Metadata API, `robots.txt`, and multilingual `sitemap.xml`.
-  - Full TypeScript validation and static production build passed (`next build`).
-- [ ] **Phase 2: Project Architecture and Database Design**
-  - FastAPI modular backend setup, SQLAlchemy 2.0 async engine, Alembic migrations, PostgreSQL schema creation.
+  - Official logo configured with preserved aspect ratio.
+  - Urdu (`Noto Nastaliq Urdu`), Arabic (`Amiri`), and English (`Plus Jakarta Sans`) font engines.
+  - Green-and-white visual identity integrated into Tailwind tokens.
+  - Trilingual independent language routing (`/ur` default, `/ar`, `/en`).
+  - 10 accessible homepage sections with zero fabricated credentials or fake ratings.
+  - Static production build verified (`next build`).
+- [x] **Phase 2: Project Architecture and Database Design**
+  - Python 3.14 compatibility verified; pinned `requirements.txt` with greenlet and asyncpg.
+  - Modular FastAPI application with CORS and security headers middleware.
+  - Normalized SQLAlchemy 2.0 async models (Users, 7 Roles, Permissions, Course hierarchy, Modules, Lessons, Progress, Enrollments, Payments, PaymentAccountConfig, AuditLog).
+  - Alembic async migration runner initialized; initial migration generated and applied cleanly (`dddf89bb9aba (head)`).
+  - Argon2id password hashing implemented with OWASP parameters.
+  - Complete Pytest suite (10/10 tests passed) covering models, relationships, cascading, constraints, Argon2id, JWT, and payment verification workflows.
 - [ ] **Phase 3: Authentication and RBAC Engine**
-  - Argon2id password hashing, HttpOnly secure cookies, CSRF protection, 7 RBAC roles.
+  - Register, Login, Logout, Cookie/Session issuance, Refresh token rotation, Password reset.
 - [ ] **Phase 4: Public Website Dedicated Pages**
   - About Us, Teachers, Course Details (`/courses/[slug]`), Free Resources, Blog/Articles, Contact Us, FAQs.
 - [ ] **Phase 5: Course Management and LMS Engine**
-  - Curriculum hierarchy (Categories -> Courses -> Modules -> Lessons), external video abstraction.
+  - External video abstraction layer, lesson access gating, material uploader.
 - [ ] **Phase 6: Student and Teacher Portals**
-  - Enrolled course player, progress tracking, assignment review, teacher course manager.
+  - Student learning player, lesson progress tracking, teacher course management.
 - [ ] **Phase 7: Payment and Finance Modules**
-  - Manual payment verification for JazzCash, EasyPaisa, Bank Transfer, admin verification queue, receipt management.
+  - Manual payment submission UI, receipt upload, admin verification queue, payment config panel.
 - [ ] **Phase 8: Examinations and Certificates**
-  - Quiz builder, auto-grading, verifiable digital certificates with public verification slugs.
+  - Quiz engine, auto-grading, verifiable certificates with public verification slugs.
 - [ ] **Phase 9: Marketing and Analytics**
-  - UTM campaign tracking, lead capture, newsletter management, admin analytics dashboard.
+  - Leads capture, UTM campaign tracking, newsletter management, admin metrics dashboard.
 - [ ] **Phase 10: Security Testing, SEO Audit & Performance Optimization**
-  - OWASP Top 10 security review, Core Web Vitals audit, Schema validation.
+  - OWASP Top 10 penetration checklist, Lighthouse audit (LCP < 2.5s, CLS < 0.1), Schema validation.
 - [ ] **Phase 11: Production Deployment**
-  - Multi-container Docker Compose, reverse proxy with automated SSL, backup automation.
+  - Multi-container Docker Compose, reverse proxy with automated SSL, backup scripts.
