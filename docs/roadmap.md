@@ -37,8 +37,20 @@
   - Strict backend RBAC permission enforcement across all 7 roles.
   - Resource-level ownership checks (IDOR protection on student data and teacher courses).
   - Automated security test suite expanded to 19 tests (**19/19 tests passed in 2.55s**).
-- [ ] **Phase 4: Public Website Dedicated Pages**
-  - About Us, Teachers, Course Details (`/courses/[slug]`), Free Resources, Blog/Articles, Contact Us, FAQs.
+- [x] **Phase 4: Public Website Dedicated Pages**
+  - Dedicated multilingual pages across `/ur` (default, RTL), `/ar` (RTL), and `/en` (LTR).
+  - About Us (`/[locale]/about`) with four pedagogical pillars clearly marked as proposed concepts pending owner confirmation.
+  - Faculty (`/[locale]/teachers`) with strict academic honesty policy and transparent cohort review placeholder.
+  - Filterable Course Directory (`/[locale]/courses`) with search, category, level filters, and draft indicators.
+  - Dynamic Course Detail (`/[locale]/courses/[slug]`) with syllabus modules, outcomes, and Schema.org Course JSON-LD (zero fabricated fees/offers).
+  - Free Resources (`/[locale]/resources`) with upcoming-resource placeholders (zero fake files or sizes).
+  - Blog & Educational Articles (`/[locale]/blog` & `/[locale]/blog/[slug]`) with classical linguistic articles and Schema.org Article JSON-LD.
+  - Contact & Pre-Registration (`/[locale]/contact`) with configurable channels and server-side validated inquiry form.
+  - FAQ (`/[locale]/faq`) with accessible accordion and Schema.org FAQPage JSON-LD.
+  - Draft Privacy Policy (`/[locale]/privacy`) and Terms of Service (`/[locale]/terms`) describing accurate data handling.
+  - Backend Inquiry Engine (`POST /api/v1/inquiries`) with rate limiting, honeypot anti-spam trap, and audit logging.
+  - Production build: **76/76 static pages compiled in 11.5s with zero errors**.
+  - Pytest suite: **23/23 tests passed in 3.63s**.
 - [ ] **Phase 5: Course Management and LMS Engine**
   - External video abstraction layer, lesson access gating, material uploader.
 - [ ] **Phase 6: Student and Teacher Portals**
