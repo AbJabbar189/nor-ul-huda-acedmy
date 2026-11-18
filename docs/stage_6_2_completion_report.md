@@ -2,6 +2,7 @@
 
 **Project**: Noorul Huda Academy (نور الہدیٰ اکیڈمی)  
 **Stage**: 6.2 Student & Teacher Portal Layouts, Route Guards, and Dashboards  
+**Git Commit**: `a5a88c5` (`feat(portal): complete Stage 6.2 review hardening, open redirect protection, cache controls, and verification tests`)  
 **Status**: Completed, Verified & Hardened  
 
 ---
