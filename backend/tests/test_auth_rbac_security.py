@@ -290,3 +290,48 @@ async def test_login_rate_limiting(db_session: AsyncSession):
         assert "Too many authentication attempts" in res_rate_limited.json()["detail"]
 
     login_rate_limiter.reset("testclient")
+
+
+@pytest.mark.asyncio
+async def test_cookie_paths_and_security_attributes(db_session: AsyncSession):
+    user = User(
+        email="cookie_attr_test@example.com",
+        full_name="Cookie Tester",
+        password_hash=hash_password("StrongPassword@123"),
+    )
+    db_session.add(user)
+    await db_session.flush()
+    role = await AuthService.get_or_create_role(db_session, RoleEnum.STUDENT)
+    db_session.add(UserRole(user_id=user.id, role_id=role.id))
+    await db_session.commit()
+
+    transport = ASGITransport(app=app)
+    login_rate_limiter.requests.clear()
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "cookie_attr_test@example.com", "password": "StrongPassword@123"},
+        )
+        assert res.status_code == 200
+
+        # Inspect raw Set-Cookie headers
+        set_cookie_headers = res.headers.get_list("set-cookie")
+        cookie_header_str = " ".join(set_cookie_headers).lower()
+
+        # 1. access_token cookie
+        assert "access_token=" in cookie_header_str
+        assert "path=/api/v1" in cookie_header_str
+        assert "httponly" in cookie_header_str
+        assert "samesite=lax" in cookie_header_str
+
+        # 2. refresh_token cookie
+        assert "refresh_token=" in cookie_header_str
+        assert "path=/api/v1/auth" in cookie_header_str
+        assert "httponly" in cookie_header_str
+        assert "samesite=lax" in cookie_header_str
+
+        # 3. csrf_token cookie
+        assert "csrf_token=" in cookie_header_str
+        assert "path=/" in cookie_header_str
+        assert "samesite=lax" in cookie_header_str
+

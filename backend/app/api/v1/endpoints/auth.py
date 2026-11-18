@@ -44,7 +44,7 @@ def set_auth_cookies(
     csrf_token: str,
 ) -> None:
     is_secure = not settings.DEBUG
-    # Access token (HttpOnly)
+    # Access token (HttpOnly, scoped to API namespace)
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -52,9 +52,9 @@ def set_auth_cookies(
         secure=is_secure,
         samesite="lax",
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
+        path="/api/v1",
     )
-    # Refresh token (HttpOnly, restricted to auth path)
+    # Refresh token (HttpOnly, restricted strictly to auth path)
     response.set_cookie(
         key="refresh_token",
         value=refresh_token,
@@ -77,7 +77,7 @@ def set_auth_cookies(
 
 
 def clear_auth_cookies(response: Response) -> None:
-    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="access_token", path="/api/v1")
     response.delete_cookie(key="refresh_token", path="/api/v1/auth")
     response.delete_cookie(key="csrf_token", path="/")
 
