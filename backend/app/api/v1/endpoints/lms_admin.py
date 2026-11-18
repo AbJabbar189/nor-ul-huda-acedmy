@@ -31,6 +31,7 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rbac import (
@@ -813,3 +814,62 @@ async def delete_lesson_resource(
     await db.delete(resource)
     await db.commit()
     delete_resource_file(file_path)
+
+
+@router.get("/assigned-courses")
+async def get_teacher_assigned_courses(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(
+        RoleEnum.SUPER_ADMIN,
+        RoleEnum.ADMIN,
+        RoleEnum.ACADEMIC_MANAGER,
+        RoleEnum.TEACHER,
+    )),
+):
+    """
+    Get all courses assigned to the authenticated teacher,
+    or all courses if super-admin/admin/academic-manager.
+    Returns real course metadata, total modules, total lessons,
+    and active student enrollment count.
+    """
+    stmt = (
+        select(Course)
+        .options(
+            selectinload(Course.translations),
+            selectinload(Course.modules).selectinload(Module.lessons),
+            selectinload(Course.enrollments),
+        )
+    )
+
+    # Teachers only see their assigned courses
+    if _has_role(current_user, RoleEnum.TEACHER) and not _has_role(
+        current_user, RoleEnum.SUPER_ADMIN, RoleEnum.ADMIN, RoleEnum.ACADEMIC_MANAGER
+    ):
+        stmt = stmt.where(Course.instructor_id == current_user.id)
+
+    stmt = stmt.order_by(Course.created_at.desc())
+    res = await db.execute(stmt)
+    courses = res.scalars().all()
+
+    assigned_courses = []
+    for c in courses:
+        tr_map = {t.locale: t.title for t in c.translations}
+        total_modules = len(c.modules)
+        total_lessons = sum(len(m.lessons) for m in c.modules)
+        active_enrollments = sum(1 for e in c.enrollments if e.status == "ACTIVE")
+
+        assigned_courses.append({
+            "course_id": c.id,
+            "slug": c.slug,
+            "title_ur": tr_map.get("ur", c.slug),
+            "title_ar": tr_map.get("ar", c.slug),
+            "title_en": tr_map.get("en", c.slug),
+            "status": c.status,
+            "level": c.level,
+            "unlock_mode": c.unlock_mode,
+            "total_modules": total_modules,
+            "total_lessons": total_lessons,
+            "active_students": active_enrollments,
+        })
+
+    return assigned_courses

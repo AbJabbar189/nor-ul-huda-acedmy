@@ -8,6 +8,7 @@ import { siteConfig } from "../../lib/config";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Button } from "../ui/Button";
 import { Menu, X, MessageCircle, User } from "lucide-react";
+import { useAuth } from "../../lib/auth-context";
 
 interface NavbarProps {
   dict: Dictionary;
@@ -16,6 +17,20 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, isAuthenticated } = useAuth();
+
+  const isTeacher = user?.roles.includes("TEACHER");
+  const portalHref = !isAuthenticated
+    ? `/${locale}/login`
+    : isTeacher
+    ? `/${locale}/portal/teacher`
+    : `/${locale}/portal/student`;
+
+  const portalLabel = !isAuthenticated
+    ? dict.nav.studentPortal
+    : isTeacher
+    ? (locale === "en" ? "Faculty Portal" : locale === "ar" ? "بوابة المدرس" : "اساتذہ پورٹل")
+    : (locale === "en" ? "My Dashboard" : locale === "ar" ? "لوحة الطالب" : "طالب علم ڈیش بورڈ");
 
   const navLinks = [
     { label: dict.nav.courses, href: `/${locale}/courses` },
@@ -90,10 +105,10 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
             <Button
               variant="outline"
               size="sm"
-              href={`/${locale}/login`}
+              href={portalHref}
               icon={<User className="w-4 h-4" />}
             >
-              {dict.nav.studentPortal}
+              {portalLabel}
             </Button>
           </div>
 
@@ -142,11 +157,11 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
             <Button
               variant="outline"
               size="md"
-              href={`/${locale}/login`}
+              href={portalHref}
               icon={<User className="w-4 h-4" />}
               className="w-full justify-center"
             >
-              {dict.nav.studentPortal}
+              {portalLabel}
             </Button>
           </div>
         </div>

@@ -1464,4 +1464,118 @@ async def test_concurrent_session_id_persisted_verification(db_session: AsyncSes
         assert db_prog.active_session_id == returned_session_id
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# 32. Student Enrolled Courses List (Dashboard Endpoint)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_student_enrolled_courses_list(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "enrolled-dashboard-course"
+    )
+    l1.is_published = True
+    l2.is_published = True
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "dashboardstud@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    # Mark lesson 1 completed
+    progress = LessonProgress(
+        enrollment_id=enrollment.id,
+        lesson_id=l1.id,
+        is_completed=True,
+        completed_at=datetime.now(timezone.utc),
+    )
+    db_session.add(progress)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Enrolled student gets course with progress
+        res = await client.get("/api/v1/lms/student/enrolled-courses", headers=headers)
+        assert res.status_code == 200
+        courses = res.json()
+        assert len(courses) == 1
+        c_data = courses[0]
+        assert c_data["course_id"] == course.id
+        assert c_data["total_lessons"] == 2
+        assert c_data["completed_lessons"] == 1
+        assert c_data["completion_percentage"] == 50.0
+
+        # 2. Unenrolled student gets empty list
+        other_student, other_token = await _create_test_user(
+            db_session, "otherunenrolled@test.com", RoleEnum.STUDENT
+        )
+        res_empty = await client.get(
+            "/api/v1/lms/student/enrolled-courses",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        assert res_empty.status_code == 200
+        assert res_empty.json() == []
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 33. Teacher Assigned Courses Isolation (Dashboard Endpoint)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_teacher_assigned_courses_isolation(db_session: AsyncSession):
+    # Teacher 1
+    t1, t1_token = await _create_test_user(
+        db_session, "teacher1dash@test.com", RoleEnum.TEACHER
+    )
+    # Teacher 2
+    t2, t2_token = await _create_test_user(
+        db_session, "teacher2dash@test.com", RoleEnum.TEACHER
+    )
+
+    # Course assigned to Teacher 1
+    c1, m1, l1a, l1b = await _create_test_course_hierarchy(
+        db_session, "teacher1-course"
+    )
+    c1.instructor_id = t1.id
+    await db_session.flush()
+
+    # Course assigned to Teacher 2
+    c2, m2, l2a, l2b = await _create_test_course_hierarchy(
+        db_session, "teacher2-course"
+    )
+    c2.instructor_id = t2.id
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Teacher 1 only sees their own assigned course
+        res1 = await client.get(
+            "/api/v1/lms/admin/assigned-courses",
+            headers={"Authorization": f"Bearer {t1_token}"},
+        )
+        assert res1.status_code == 200
+        t1_courses = res1.json()
+        assert len(t1_courses) == 1
+        assert t1_courses[0]["course_id"] == c1.id
+
+        # 2. Student is blocked from accessing teacher dashboard endpoint
+        stud, stud_token = await _create_test_user(
+            db_session, "studblocked@test.com", RoleEnum.STUDENT
+        )
+        res_blocked = await client.get(
+            "/api/v1/lms/admin/assigned-courses",
+            headers={"Authorization": f"Bearer {stud_token}"},
+        )
+        assert res_blocked.status_code == 403
+
+
+
 

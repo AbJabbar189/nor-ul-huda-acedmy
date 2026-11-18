@@ -1,11 +1,12 @@
-import React from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Locale } from "../../../lib/types";
 import { dictionaries } from "../../../content/translations";
-import { ShieldCheck, ArrowRight, ArrowLeft, MessageCircle } from "lucide-react";
+import { ShieldCheck, ArrowRight, ArrowLeft, MessageCircle, Loader2 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
+import { LoginForm } from "../../../components/forms/LoginForm";
 
 export function generateStaticParams() {
   return [{ locale: "ur" }, { locale: "ar" }, { locale: "en" }];
@@ -28,39 +29,36 @@ export default async function LoginPage({
 
   const content = {
     ur: {
-      title: "طلبہ و اساتذہ پورٹل",
-      badge: "تعلیمی سیشن",
-      message:
-        "نور الہدیٰ اکیڈمی کا لرننگ مینجمنٹ سسٹم (LMS) اور طلبہ پورٹل کورسز کے باضابطہ آغاز پر فعال کر دیا جائے گا۔ باقاعدہ داخلہ لینے والے طلبہ کو رجسٹریشن اور لاگ ان کی تفصیلات فراہم کی جائیں گی۔",
-      inquiryPrompt: "داخلہ یا کورسز کی پیشگی معلومات کے لیے واٹس ایپ پر رابطہ فرمائیں:",
+      title: "طلبہ و اساتذہ لاگ ان پورٹل",
+      badge: "نور الہدیٰ اکیڈمی پورٹل",
+      subtitle: "باقاعدہ داخلہ شدہ طلبہ اور نامزد اساتذہ اپنے لاگ ان تفصیلات کے ساتھ داخل ہوں۔",
+      inquiryPrompt: "داخلہ، کورسز یا لاگ ان رہنمائی کے لیے ہم سے رابطہ فرمائیں:",
       backHome: "مرکزی صفحہ پر واپس جائیں",
     },
     ar: {
-      title: "بوابة الطلاب والمدرسين",
-      badge: "الفصل الدراسي",
-      message:
-        "سيتم تفعيل نظام إدارة التعلم (LMS) وبوابة الطلاب مع الانطلاق الرسمي للدورات. وسيتم تزويد الطلاب المسجلين ببيانات الدخول وحساباتهم الخاصة.",
-      inquiryPrompt: "للاستفسار حول التسجيل والقبول، يرجى التواصل عبر واتساب:",
+      title: "بوابة تسجيل الدخول للطلاب وهيئة التدريس",
+      badge: "بوابة أكاديمية نور الهدى",
+      subtitle: "يرجى تسجيل الدخول باستخدام البريد الإلكتروني وكلمة المرور الخاصة بك.",
+      inquiryPrompt: "للمساعدة حول التسجيل والدخول، تواصل معنا عبر واتساب:",
       backHome: "العودة إلى الصفحة الرئيسية",
     },
     en: {
-      title: "Student & Faculty Portal",
-      badge: "Academic Session",
-      message:
-        "The Noorul Huda Academy Learning Management System (LMS) will be unlocked alongside the formal inauguration of academic cohorts. Enrolled students will receive secure login credentials upon admission confirmation.",
-      inquiryPrompt: "For prospective admission or curriculum inquiries, please contact us on WhatsApp:",
+      title: "Student & Faculty Portal Sign In",
+      badge: "Noorul Huda Academy LMS",
+      subtitle: "Enrolled students and assigned faculty can sign in using their registered credentials.",
+      inquiryPrompt: "For admission inquiries or portal access assistance, contact us on WhatsApp:",
       backHome: "Return to Homepage",
     },
   }[currentLocale];
 
   return (
-    <div className="py-16 md:py-24 px-4 sm:px-6 lg:px-8 max-w-xl mx-auto text-center space-y-6">
-      <div className="w-20 h-20 mx-auto rounded-full bg-white p-2 border border-[#DCE6D8] shadow-xs flex items-center justify-center">
+    <div className="py-12 md:py-20 px-4 sm:px-6 lg:px-8 max-w-md mx-auto text-center space-y-6">
+      <div className="w-16 h-16 mx-auto rounded-full bg-white p-2 border border-[#DCE6D8] shadow-xs flex items-center justify-center">
         <Image
           src="/brand/logo.jpg"
           alt="Noorul Huda Academy"
-          width={64}
-          height={64}
+          width={56}
+          height={56}
           className="object-contain"
         />
       </div>
@@ -70,24 +68,29 @@ export default async function LoginPage({
         <span>{content.badge}</span>
       </div>
 
-      <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0A5F42]">
-        {content.title}
-      </h1>
-
-      <div className="p-6 rounded-2xl bg-white border border-[#DCE6D8] shadow-xs space-y-4 text-start">
-        <p className="text-sm text-[#1C2921]/90 leading-relaxed">
-          {content.message}
+      <div className="space-y-1">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0A5F42]">
+          {content.title}
+        </h1>
+        <p className="text-xs sm:text-sm text-[#4A5E52] leading-relaxed">
+          {content.subtitle}
         </p>
+      </div>
 
-        <div className="pt-2 border-t border-[#DCE6D8] space-y-3">
-          <p className="text-xs text-[#4A5E52]">{content.inquiryPrompt}</p>
+      <div className="p-6 rounded-2xl bg-white border border-[#DCE6D8] shadow-xs space-y-6 text-start">
+        <Suspense fallback={<div className="flex justify-center p-6"><Loader2 className="w-6 h-6 animate-spin text-[#0A5F42]" /></div>}>
+          <LoginForm locale={currentLocale} />
+        </Suspense>
+
+        <div className="pt-4 border-t border-[#DCE6D8] space-y-3">
+          <p className="text-xs text-[#4A5E52] text-center">{content.inquiryPrompt}</p>
           <Button
             variant="whatsapp"
-            size="md"
+            size="sm"
             href="https://wa.me/?text=Inquiry%20regarding%20student%20portal%20and%20admissions"
             external
             icon={<MessageCircle className="w-4 h-4" />}
-            className="w-full justify-center"
+            className="w-full justify-center text-xs"
           >
             {dict.ctaSection.whatsappButton}
           </Button>

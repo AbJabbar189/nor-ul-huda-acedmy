@@ -5,6 +5,7 @@ import { Locale } from "../../lib/types";
 import { dictionaries } from "../../content/translations";
 import { Navbar } from "../../components/layout/Navbar";
 import { Footer } from "../../components/layout/Footer";
+import { AuthProvider } from "../../lib/auth-context";
 
 export function generateStaticParams() {
   return [{ locale: "ur" }, { locale: "ar" }, { locale: "en" }];
@@ -94,14 +95,16 @@ export default async function LocaleLayout({
       : "font-english";
 
   return (
-    <div
-      dir={isRtl ? "rtl" : "ltr"}
-      lang={currentLocale}
-      className={`${fontClass} min-h-screen flex flex-col justify-between`}
-    >
-      <Navbar dict={dict} locale={currentLocale} />
-      <main className="flex-1">{children}</main>
-      <Footer dict={dict} locale={currentLocale} />
-    </div>
+    <AuthProvider>
+      <div
+        dir={isRtl ? "rtl" : "ltr"}
+        lang={currentLocale}
+        className={`${fontClass} min-h-screen flex flex-col justify-between`}
+      >
+        <Navbar dict={dict} locale={currentLocale} />
+        <main className="flex-1">{children}</main>
+        <Footer dict={dict} locale={currentLocale} />
+      </div>
+    </AuthProvider>
   );
 }

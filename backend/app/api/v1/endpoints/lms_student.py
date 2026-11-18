@@ -39,7 +39,7 @@ from app.core.rbac import RoleEnum, get_current_user, security_scheme
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.audit import AuditLog
-from app.models.course import Course
+from app.models.course import Course, CourseTranslation
 from app.models.curriculum import Lesson, LessonProgress, LessonResource, Module
 from app.models.enrollment import Enrollment
 from app.models.user import User
@@ -806,3 +806,75 @@ async def get_course_progress(
         "completion_percentage": percentage,
         "is_completed": total_lessons > 0 and completed_lessons >= total_lessons,
     }
+
+
+@router.get("/enrolled-courses")
+async def get_enrolled_courses(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get all courses in which the student is actively enrolled,
+    with course details, progress metrics, and validity dates.
+    Zero fabrication: computes pure database aggregates.
+    """
+    now_utc = datetime.now(timezone.utc)
+    stmt = (
+        select(Enrollment)
+        .options(
+            selectinload(Enrollment.course).selectinload(Course.translations),
+            selectinload(Enrollment.course).selectinload(Course.modules).selectinload(Module.lessons),
+            selectinload(Enrollment.lesson_progress),
+        )
+        .where(
+            Enrollment.user_id == current_user.id,
+            Enrollment.status == "ACTIVE",
+        )
+        .order_by(Enrollment.created_at.desc())
+    )
+    res = await db.execute(stmt)
+    enrollments = res.scalars().all()
+
+    enrolled_courses = []
+    for enr in enrollments:
+        c = enr.course
+        if not c:
+            continue
+
+        exp = _as_utc(enr.expires_at)
+        is_expired = exp is not None and now_utc > exp
+
+        # Calculate published lessons and completed lessons
+        published_lessons = [
+            l for m in c.modules for l in m.lessons if l.is_published
+        ]
+        total_lessons = len(published_lessons)
+
+        completed_lesson_ids = {
+            p.lesson_id for p in enr.lesson_progress if p.is_completed
+        }
+        completed_count = sum(1 for l in published_lessons if l.id in completed_lesson_ids)
+        pct = round((completed_count / total_lessons * 100), 1) if total_lessons > 0 else 0.0
+
+        # Translations lookup
+        tr_map = {t.locale: t.title for t in c.translations}
+
+        enrolled_courses.append({
+            "enrollment_id": enr.id,
+            "course_id": c.id,
+            "slug": c.slug,
+            "title_ur": tr_map.get("ur", c.slug),
+            "title_ar": tr_map.get("ar", c.slug),
+            "title_en": tr_map.get("en", c.slug),
+            "level": c.level,
+            "unlock_mode": c.unlock_mode,
+            "status": enr.status,
+            "expires_at": exp.isoformat() if exp else None,
+            "is_expired": is_expired,
+            "total_lessons": total_lessons,
+            "completed_lessons": completed_count,
+            "completion_percentage": pct,
+            "enrolled_at": _as_utc(enr.created_at).isoformat() if enr.created_at else None,
+        })
+
+    return enrolled_courses
