@@ -7,6 +7,52 @@ import { Locale } from "../../lib/types";
 import { LogIn, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "../ui/Button";
 
+/**
+ * Validate and sanitize redirect URL to strictly prevent Open Redirect vulnerabilities.
+ * Disallows:
+ *  - External protocols (http:, https:, javascript:, data:, etc.)
+ *  - Protocol-relative URLs (//evil.com)
+ *  - Backslash variations (/\evil.com, \\evil.com)
+ *  - Unsafe characters or control codes
+ * Requires path to begin with /${locale}/ or be /${locale}.
+ */
+export function getSafeRedirect(redirect: string | null | undefined, locale: Locale): string | null {
+  if (!redirect) return null;
+
+  // Trim whitespace
+  const trimmed = redirect.trim();
+  if (!trimmed) return null;
+
+  // Reject protocol-relative URLs, backslashes, schemes, and whitespace
+  if (
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\") ||
+    trimmed.startsWith("\\") ||
+    trimmed.includes(":") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("\r") ||
+    trimmed.includes("\n")
+  ) {
+    return null;
+  }
+
+  // Must strictly start with the active locale prefix
+  const expectedPrefix = `/${locale}/`;
+  if (!trimmed.startsWith(expectedPrefix) && trimmed !== `/${locale}`) {
+    return null;
+  }
+
+  // Validate path and optional query string structure
+  // Path segment: alphanumeric, hyphen, underscore, slash
+  // Query segment: alphanumeric, hyphen, underscore, equals, ampersand, percent
+  const safeUrlPattern = /^\/[a-zA-Z0-9_\-\/]+(\?[a-zA-Z0-9_\-=&%]*)?$/;
+  if (!safeUrlPattern.test(trimmed)) {
+    return null;
+  }
+
+  return trimmed;
+}
+
 interface LoginFormProps {
   locale: Locale;
 }
@@ -67,9 +113,10 @@ export function LoginForm({ locale }: LoginFormProps) {
         return;
       }
 
-      // Successful authentication -> Route to appropriate portal
-      if (redirectParam && redirectParam.startsWith("/")) {
-        router.push(redirectParam);
+      // Safe redirect resolution
+      const safeRedirect = getSafeRedirect(redirectParam, locale);
+      if (safeRedirect) {
+        router.push(safeRedirect);
       } else if (res.primaryRole === "TEACHER") {
         router.push(`/${locale}/portal/teacher`);
       } else {

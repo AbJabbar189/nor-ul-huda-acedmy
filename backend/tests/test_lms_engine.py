@@ -1577,5 +1577,265 @@ async def test_teacher_assigned_courses_isolation(db_session: AsyncSession):
         assert res_blocked.status_code == 403
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# 34. Cookie-Based Authentication & Unauthenticated Rejection
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_cookie_based_authentication_and_unauth_rejection(db_session: AsyncSession):
+    student, s_token = await _create_test_user(
+        db_session, "cookie_student@test.com", RoleEnum.STUDENT
+    )
+    teacher, t_token = await _create_test_user(
+        db_session, "cookie_teacher@test.com", RoleEnum.TEACHER
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # A. Unauthenticated requests without token or cookie -> 401
+        res_unauth_s = await client.get("/api/v1/lms/student/enrolled-courses")
+        assert res_unauth_s.status_code == 401
+
+        res_unauth_t = await client.get("/api/v1/lms/admin/assigned-courses")
+        assert res_unauth_t.status_code == 401
+
+        # B. Student access via HttpOnly access_token cookie ONLY (no Authorization header)
+        client.cookies.set("access_token", s_token)
+        res_cookie_s = await client.get("/api/v1/lms/student/enrolled-courses")
+        assert res_cookie_s.status_code == 200
+        assert isinstance(res_cookie_s.json(), list)
+
+        # C. Teacher access via HttpOnly access_token cookie ONLY (no Authorization header)
+        client.cookies.clear()
+        client.cookies.set("access_token", t_token)
+        res_cookie_t = await client.get("/api/v1/lms/admin/assigned-courses")
+        assert res_cookie_t.status_code == 200
+        assert isinstance(res_cookie_t.json(), list)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 35. Cache-Control Header Verification (no-store, private)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_dashboard_cache_control_headers(db_session: AsyncSession):
+    student, s_token = await _create_test_user(
+        db_session, "cache_student@test.com", RoleEnum.STUDENT
+    )
+    teacher, t_token = await _create_test_user(
+        db_session, "cache_teacher@test.com", RoleEnum.TEACHER
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Student dashboard
+        res_s = await client.get(
+            "/api/v1/lms/student/enrolled-courses",
+            headers={"Authorization": f"Bearer {s_token}"},
+        )
+        assert res_s.status_code == 200
+        assert res_s.headers.get("Cache-Control") == "no-store, private"
+
+        # Teacher dashboard
+        res_t = await client.get(
+            "/api/v1/lms/admin/assigned-courses",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert res_t.status_code == 200
+        assert res_t.headers.get("Cache-Control") == "no-store, private"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 36. Enrollment Status Exclusions (Expired, Suspended, Pending Payment)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_student_enrollment_status_exclusions(db_session: AsyncSession):
+    student, token = await _create_test_user(
+        db_session, "status_filter_student@test.com", RoleEnum.STUDENT
+    )
+    now = datetime.now(timezone.utc)
+
+    # 1. Active unexpired enrollment -> should appear
+    c_active, _, l1, _ = await _create_test_course_hierarchy(db_session, "course-active-enr")
+    l1.is_published = True
+    e_active = Enrollment(
+        user_id=student.id,
+        course_id=c_active.id,
+        status="ACTIVE",
+        expires_at=now + timedelta(days=30),
+    )
+    db_session.add(e_active)
+
+    # 2. Expired enrollment -> should NOT appear
+    c_exp, _, _, _ = await _create_test_course_hierarchy(db_session, "course-expired-enr")
+    e_exp = Enrollment(
+        user_id=student.id,
+        course_id=c_exp.id,
+        status="ACTIVE",
+        expires_at=now - timedelta(days=1),
+    )
+    db_session.add(e_exp)
+
+    # 3. Suspended enrollment -> should NOT appear
+    c_susp, _, _, _ = await _create_test_course_hierarchy(db_session, "course-suspended-enr")
+    e_susp = Enrollment(
+        user_id=student.id,
+        course_id=c_susp.id,
+        status="SUSPENDED",
+    )
+    db_session.add(e_susp)
+
+    # 4. Pending payment enrollment -> should NOT appear
+    c_pend, _, _, _ = await _create_test_course_hierarchy(db_session, "course-pending-enr")
+    e_pend = Enrollment(
+        user_id=student.id,
+        course_id=c_pend.id,
+        status="PENDING_PAYMENT",
+    )
+    db_session.add(e_pend)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.get(
+            "/api/v1/lms/student/enrolled-courses",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        courses = res.json()
+        assert len(courses) == 1
+        assert courses[0]["course_id"] == c_active.id
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 37. Zero Published Lessons & Unpublished Completion Filtering
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_zero_published_lessons_and_unpublished_filtering(db_session: AsyncSession):
+    student, token = await _create_test_user(
+        db_session, "zero_div_student@test.com", RoleEnum.STUDENT
+    )
+
+    # Course with 0 published lessons (all unpublished)
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "zero-published-course"
+    )
+    l1.is_published = False
+    l2.is_published = False
+    await db_session.flush()
+
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    # Progress on unpublished lesson
+    prog = LessonProgress(
+        enrollment_id=enrollment.id,
+        lesson_id=l1.id,
+        is_completed=True,
+        completed_at=datetime.now(timezone.utc),
+    )
+    db_session.add(prog)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Enrolled courses list handles total_lessons=0 safely without ZeroDivisionError
+        res = await client.get(
+            "/api/v1/lms/student/enrolled-courses",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert len(data) == 1
+        assert data[0]["total_lessons"] == 0
+        assert data[0]["completed_lessons"] == 0
+        assert data[0]["completion_percentage"] == 0.0
+
+        # 2. Course progress endpoint handles total_lessons=0 safely and excludes unpublished
+        res_prog = await client.get(
+            f"/api/v1/lms/student/courses/{course.id}/progress",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res_prog.status_code == 200
+        prog_data = res_prog.json()
+        assert prog_data["total_lessons"] == 0
+        assert prog_data["completed_lessons"] == 0
+        assert prog_data["completion_percentage"] == 0.0
+        assert prog_data["is_completed"] is False
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 38. Teacher Active Student Deduplication & Expiry Handling
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_teacher_active_student_dedup_and_expiry(db_session: AsyncSession):
+    teacher, t_token = await _create_test_user(
+        db_session, "dedup_teacher@test.com", RoleEnum.TEACHER
+    )
+    s1, _ = await _create_test_user(db_session, "student_dedup_1@test.com", RoleEnum.STUDENT)
+    s2, _ = await _create_test_user(db_session, "student_dedup_2@test.com", RoleEnum.STUDENT)
+    s3, _ = await _create_test_user(db_session, "student_dedup_3@test.com", RoleEnum.STUDENT)
+    s4, _ = await _create_test_user(db_session, "student_dedup_4@test.com", RoleEnum.STUDENT)
+
+    course, _, _, _ = await _create_test_course_hierarchy(
+        db_session, "dedup-teacher-course"
+    )
+    course.instructor_id = teacher.id
+    await db_session.flush()
+
+    now = datetime.now(timezone.utc)
+
+    # Student 1: Active unexpired enrollment -> MUST be counted
+    e1 = Enrollment(
+        user_id=s1.id,
+        course_id=course.id,
+        status="ACTIVE",
+        expires_at=now + timedelta(days=30),
+    )
+    # Student 2: Expired enrollment -> must NOT be counted as active student
+    e2 = Enrollment(
+        user_id=s2.id,
+        course_id=course.id,
+        status="ACTIVE",
+        expires_at=now - timedelta(days=5),
+    )
+    # Student 3: Suspended enrollment -> must NOT be counted as active student
+    e3 = Enrollment(
+        user_id=s3.id,
+        course_id=course.id,
+        status="SUSPENDED",
+    )
+    # Student 4: Pending payment enrollment -> must NOT be counted as active student
+    e4 = Enrollment(
+        user_id=s4.id,
+        course_id=course.id,
+        status="PENDING_PAYMENT",
+    )
+    db_session.add_all([e1, e2, e3, e4])
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.get(
+            "/api/v1/lms/admin/assigned-courses",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert res.status_code == 200
+        assigned = res.json()
+        assert len(assigned) == 1
+        # Exactly 1 active unexpired student (s1), excluding s2 (expired), s3 (suspended), and s4 (pending)
+        assert assigned[0]["active_students"] == 1
+
+
+
+
 
 

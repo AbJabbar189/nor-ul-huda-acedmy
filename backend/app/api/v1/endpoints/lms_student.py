@@ -762,10 +762,12 @@ async def update_lesson_progress(
 @router.get("/courses/{course_id}/progress")
 async def get_course_progress(
     course_id: str,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Get overall student completion statistics for an enrolled course."""
+    response.headers["Cache-Control"] = "no-store, private"
     enr_res = await db.execute(
         select(Enrollment).where(
             Enrollment.user_id == current_user.id,
@@ -787,12 +789,14 @@ async def get_course_progress(
     )
     total_lessons = total_query.scalar() or 0
 
-    # Count completed lessons for this enrollment
+    # Count completed published lessons for this enrollment
     completed_query = await db.execute(
         select(func.count(LessonProgress.id))
+        .join(Lesson, LessonProgress.lesson_id == Lesson.id)
         .where(
             LessonProgress.enrollment_id == enrollment.id,
             LessonProgress.is_completed == True,
+            Lesson.is_published == True,
         )
     )
     completed_lessons = completed_query.scalar() or 0
@@ -810,6 +814,7 @@ async def get_course_progress(
 
 @router.get("/enrolled-courses")
 async def get_enrolled_courses(
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -817,7 +822,9 @@ async def get_enrolled_courses(
     Get all courses in which the student is actively enrolled,
     with course details, progress metrics, and validity dates.
     Zero fabrication: computes pure database aggregates.
+    Excludes expired, suspended, and pending-payment enrollments.
     """
+    response.headers["Cache-Control"] = "no-store, private"
     now_utc = datetime.now(timezone.utc)
     stmt = (
         select(Enrollment)
@@ -842,7 +849,9 @@ async def get_enrolled_courses(
             continue
 
         exp = _as_utc(enr.expires_at)
-        is_expired = exp is not None and now_utc > exp
+        # Exclude expired enrollments from student dashboard
+        if exp is not None and now_utc > exp:
+            continue
 
         # Calculate published lessons and completed lessons
         published_lessons = [
@@ -870,7 +879,7 @@ async def get_enrolled_courses(
             "unlock_mode": c.unlock_mode,
             "status": enr.status,
             "expires_at": exp.isoformat() if exp else None,
-            "is_expired": is_expired,
+            "is_expired": False,
             "total_lessons": total_lessons,
             "completed_lessons": completed_count,
             "completion_percentage": pct,

@@ -75,7 +75,7 @@ async def test_submit_inquiry_validation_error():
 
 
 @pytest.mark.asyncio
-async def test_inquiry_rate_limiting():
+async def test_inquiry_rate_limiting(db_session):
     inquiry_rate_limiter.requests.clear()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

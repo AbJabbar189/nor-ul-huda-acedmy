@@ -26,6 +26,7 @@ from fastapi import (
     HTTPException,
     Path,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -818,6 +819,7 @@ async def delete_lesson_resource(
 
 @router.get("/assigned-courses")
 async def get_teacher_assigned_courses(
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(
         RoleEnum.SUPER_ADMIN,
@@ -830,8 +832,11 @@ async def get_teacher_assigned_courses(
     Get all courses assigned to the authenticated teacher,
     or all courses if super-admin/admin/academic-manager.
     Returns real course metadata, total modules, total lessons,
-    and active student enrollment count.
+    and distinct active non-expired student enrollment count.
+    Zero fabrication: computes pure database aggregates.
     """
+    response.headers["Cache-Control"] = "no-store, private"
+    now_utc = datetime.now(timezone.utc)
     stmt = (
         select(Course)
         .options(
@@ -856,7 +861,18 @@ async def get_teacher_assigned_courses(
         tr_map = {t.locale: t.title for t in c.translations}
         total_modules = len(c.modules)
         total_lessons = sum(len(m.lessons) for m in c.modules)
-        active_enrollments = sum(1 for e in c.enrollments if e.status == "ACTIVE")
+
+        # Calculate distinct active, unexpired students
+        active_student_ids = set()
+        for e in c.enrollments:
+            if e.status == "ACTIVE":
+                exp = e.expires_at
+                if exp is not None:
+                    if exp.tzinfo is None:
+                        exp = exp.replace(tzinfo=timezone.utc)
+                    if now_utc > exp:
+                        continue
+                active_student_ids.add(e.user_id)
 
         assigned_courses.append({
             "course_id": c.id,
@@ -869,7 +885,7 @@ async def get_teacher_assigned_courses(
             "unlock_mode": c.unlock_mode,
             "total_modules": total_modules,
             "total_lessons": total_lessons,
-            "active_students": active_enrollments,
+            "active_students": len(active_student_ids),
         })
 
     return assigned_courses
