@@ -306,7 +306,7 @@ export default function StudentDashboardPage({
 
                   <div>
                     <Link
-                      href={`/${locale}/courses/${course.slug}`}
+                      href={`/${locale}/classroom/${course.course_id}`}
                       className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A5F42] text-white text-xs sm:text-sm font-semibold hover:bg-[#074631] transition-colors shadow-xs"
                     >
                       <span>{t.continueLearning}</span>

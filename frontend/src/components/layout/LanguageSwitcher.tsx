@@ -15,7 +15,7 @@ const languages: { code: Locale; label: string; nativeName: string; dir: "rtl" |
   { code: "en", label: "English", nativeName: "English", dir: "ltr" },
 ];
 
-export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ currentLocale }) => {
+const LanguageSwitcherInner: React.FC<LanguageSwitcherProps> = ({ currentLocale }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -94,5 +94,13 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ currentLocal
         </div>
       )}
     </div>
+  );
+};
+
+export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = (props) => {
+  return (
+    <React.Suspense fallback={<div className="w-20 h-9" />}>
+      <LanguageSwitcherInner {...props} />
+    </React.Suspense>
   );
 };

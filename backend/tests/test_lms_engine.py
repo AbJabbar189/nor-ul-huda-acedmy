@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.rbac import RoleEnum
 from app.core.security import create_access_token, hash_password
 from app.main import app
-from app.models.course import Course, CourseCategory
+from app.models.course import Course, CourseCategory, CourseTranslation
 from app.models.curriculum import Lesson, LessonProgress, LessonResource, Module
 from app.models.enrollment import Enrollment
 from app.models.user import Role, User, UserRole
@@ -1833,6 +1833,257 @@ async def test_teacher_active_student_dedup_and_expiry(db_session: AsyncSession)
         assert len(assigned) == 1
         # Exactly 1 active unexpired student (s1), excluding s2 (expired), s3 (suspended), and s4 (pending)
         assert assigned[0]["active_students"] == 1
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 39. Stage 6.3 Classroom Curriculum Multilingual Titles & Cache-Control
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_classroom_curriculum_titles_and_cache_headers(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "classroom-meta-course"
+    )
+    l1.is_published = True
+    l2.is_published = True
+
+    # Add translations for the course
+    t_ur = CourseTranslation(course_id=course.id, language_code="ur", title="اردو عنوان")
+    t_ar = CourseTranslation(course_id=course.id, language_code="ar", title="عنوان عربي")
+    t_en = CourseTranslation(course_id=course.id, language_code="en", title="English Title")
+    db_session.add_all([t_ur, t_ar, t_en])
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "class_meta_student@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Check curriculum endpoint
+        res = await client.get(
+            f"/api/v1/lms/student/courses/{course.id}/curriculum",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["title_ur"] == "اردو عنوان"
+        assert data["title_ar"] == "عنوان عربي"
+        assert data["title_en"] == "English Title"
+        assert res.headers.get("Cache-Control") == "no-store, private"
+
+        # 2. Check lesson detail endpoint cache headers
+        res_les = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res_les.status_code == 200
+        assert res_les.headers.get("Cache-Control") == "no-store, private"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 40. Stage 6.3 Free Preview Unregistered Visitor Access vs Protected Lockdown
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_classroom_free_preview_unregistered_access(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "preview-classroom-course"
+    )
+    # Lesson 1 is free preview; Lesson 2 is protected
+    l1.is_free_preview = True
+    l1.is_published = True
+    l2.is_free_preview = False
+    l2.is_published = True
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # A. Unauthenticated visitor views curriculum
+        res_curr = await client.get(f"/api/v1/lms/student/courses/{course.id}/curriculum")
+        assert res_curr.status_code == 200
+        curr_data = res_curr.json()
+        assert curr_data["is_enrolled"] is False
+
+        lessons = curr_data["modules"][0]["lessons"]
+        lesson_preview = next(l for l in lessons if l["id"] == l1.id)
+        lesson_locked = next(l for l in lessons if l["id"] == l2.id)
+
+        assert lesson_preview["is_free_preview"] is True
+        assert lesson_preview["is_unlocked"] is True
+        assert lesson_locked["is_free_preview"] is False
+        assert lesson_locked["is_unlocked"] is False
+
+        # B. Visitor can access free preview lesson detail
+        res_p_detail = await client.get(f"/api/v1/lms/student/lessons/{l1.id}")
+        assert res_p_detail.status_code == 200
+        assert res_p_detail.json()["id"] == l1.id
+
+        # C. Visitor can access free preview video ticket
+        res_p_ticket = await client.get(f"/api/v1/lms/student/lessons/{l1.id}/video-ticket")
+        assert res_p_ticket.status_code == 200
+        assert "playback_url" in res_p_ticket.json()
+
+        # D. Visitor is strictly rejected from protected lesson detail (401 Unauthorized)
+        res_l_detail = await client.get(f"/api/v1/lms/student/lessons/{l2.id}")
+        assert res_l_detail.status_code == 401
+
+        # E. Visitor is strictly rejected from protected lesson video ticket (401 Unauthorized)
+        res_l_ticket = await client.get(f"/api/v1/lms/student/lessons/{l2.id}/video-ticket")
+        assert res_l_ticket.status_code == 401
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 41. Stage 6.3 Sequential Progression Strict Enforcing
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_classroom_sequential_progression_locking(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "seq-classroom-course"
+    )
+    course.unlock_mode = "SEQUENTIAL"
+    l1.is_published = True
+    l1.order_index = 1
+    l2.is_published = True
+    l2.order_index = 2
+    l2.lesson_type = "TEXT"
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "seq_student@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Lesson 1 is unlocked, Lesson 2 is locked in curriculum
+        r_curr = await client.get(
+            f"/api/v1/lms/student/courses/{course.id}/curriculum",
+            headers=headers,
+        )
+        assert r_curr.status_code == 200
+        lessons = r_curr.json()["modules"][0]["lessons"]
+        assert lessons[0]["is_unlocked"] is True
+        assert lessons[1]["is_unlocked"] is False
+
+        # 2. Attempting to access Lesson 2 before completing Lesson 1 -> 403 Forbidden
+        r_skip = await client.get(
+            f"/api/v1/lms/student/lessons/{l2.id}",
+            headers=headers,
+        )
+        assert r_skip.status_code == 403
+        assert "complete the previous lesson" in r_skip.json()["detail"].lower()
+
+        # 3. Complete Lesson 1
+        l1.lesson_type = "TEXT"
+        await db_session.flush()
+
+        # Ping progress with is_completed=True
+        r_done = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"is_completed": True, "last_second": 0},
+            headers=headers,
+        )
+        assert r_done.status_code == 200
+        assert r_done.json()["is_completed"] is True
+
+
+        # 4. Now Lesson 2 is unlocked in curriculum
+        r_curr2 = await client.get(
+            f"/api/v1/lms/student/courses/{course.id}/curriculum",
+            headers=headers,
+        )
+        assert r_curr2.status_code == 200
+        lessons2 = r_curr2.json()["modules"][0]["lessons"]
+        assert lessons2[0]["is_completed"] is True
+        assert lessons2[1]["is_unlocked"] is True
+
+        # 5. Accessing Lesson 2 now succeeds
+        r_l2 = await client.get(
+            f"/api/v1/lms/student/lessons/{l2.id}",
+            headers=headers,
+        )
+        assert r_l2.status_code == 200
+        assert r_l2.json()["id"] == l2.id
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 42. Stage 6.3 Expired Enrollment Locking
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_classroom_expired_enrollment_locking(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "exp-classroom-course"
+    )
+    l1.is_free_preview = True
+    l1.is_published = True
+    l2.is_free_preview = False
+    l2.is_published = True
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "expired_classroom_student@test.com", RoleEnum.STUDENT
+    )
+    # Expired enrollment
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+        expires_at=datetime.now(timezone.utc) - timedelta(days=2),
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. In curriculum, student is marked as NOT actively enrolled, protected lessons are locked
+        r_curr = await client.get(
+            f"/api/v1/lms/student/courses/{course.id}/curriculum",
+            headers=headers,
+        )
+        assert r_curr.status_code == 200
+        c_data = r_curr.json()
+        assert c_data["is_enrolled"] is False
+        lessons = c_data["modules"][0]["lessons"]
+        assert lessons[0]["is_free_preview"] is True
+        assert lessons[0]["is_unlocked"] is True
+        assert lessons[1]["is_free_preview"] is False
+        assert lessons[1]["is_unlocked"] is False
+
+        # 2. Access to protected lesson is rejected with 403 Expired
+        r_l2 = await client.get(
+            f"/api/v1/lms/student/lessons/{l2.id}",
+            headers=headers,
+        )
+        assert r_l2.status_code == 403
+        assert "enrollment has expired" in r_l2.json()["detail"].lower()
+
+        # 3. Free preview lesson remains accessible
+        r_l1 = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}",
+            headers=headers,
+        )
+        assert r_l1.status_code == 200
+
 
 
 

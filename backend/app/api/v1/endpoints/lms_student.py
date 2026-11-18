@@ -251,6 +251,7 @@ async def verify_lesson_access(
 @router.get("/courses/{course_id}/curriculum")
 async def get_student_curriculum(
     course_id: str,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
@@ -258,10 +259,12 @@ async def get_student_curriculum(
     Fetch the curriculum tree for a course with dynamic locked/unlocked state
     computed for the requesting user.
     """
+    response.headers["Cache-Control"] = "no-store, private"
     result = await db.execute(
         select(Course)
         .options(
-            selectinload(Course.modules).selectinload(Module.lessons).selectinload(Lesson.resources)
+            selectinload(Course.translations),
+            selectinload(Course.modules).selectinload(Module.lessons).selectinload(Lesson.resources),
         )
         .where(Course.id == course_id)
     )
@@ -304,9 +307,13 @@ async def get_student_curriculum(
                 exp = exp.replace(tzinfo=timezone.utc)
             if exp is None or now_utc <= exp:
                 is_active_student = True
-                completed_lesson_ids = {
-                    p.lesson_id for p in enrollment.lesson_progress if p.is_completed
-                }
+                prog_res = await db.execute(
+                    select(LessonProgress.lesson_id).where(
+                        LessonProgress.enrollment_id == enrollment.id,
+                        LessonProgress.is_completed == True,
+                    )
+                )
+                completed_lesson_ids = set(prog_res.scalars().all())
 
     # Flatten published lessons for sequential unlock evaluation
     all_ordered_lessons: List[Lesson] = []
@@ -362,9 +369,14 @@ async def get_student_curriculum(
             "lessons": lessons_out,
         })
 
+    tr_map = {t.language_code: t.title for t in course.translations}
+
     return {
         "course_id": course.id,
         "slug": course.slug,
+        "title_ur": tr_map.get("ur", course.slug),
+        "title_ar": tr_map.get("ar", course.slug),
+        "title_en": tr_map.get("en", course.slug),
         "unlock_mode": course.unlock_mode,
         "is_enrolled": is_active_student,
         "modules": modules_out,
@@ -374,6 +386,7 @@ async def get_student_curriculum(
 @router.get("/lessons/{lesson_id}")
 async def get_lesson_detail(
     lesson_id: str,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
@@ -381,6 +394,7 @@ async def get_lesson_detail(
     Get full lesson content (text bodies, overview, and resource list).
     Protected by verify_lesson_access.
     """
+    response.headers["Cache-Control"] = "no-store, private"
     lesson, course, enrollment = await verify_lesson_access(lesson_id, current_user, db)
 
     # Load resources
