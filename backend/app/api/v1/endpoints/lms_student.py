@@ -473,13 +473,13 @@ async def get_video_playback_ticket(
         progress = prog_res.scalar_one_or_none()
 
         if not progress:
-            active_session = uuid.uuid4().hex
+            initial_session = uuid.uuid4().hex
             try:
                 async with db.begin_nested():
                     progress = LessonProgress(
                         enrollment_id=enrollment.id,
                         lesson_id=lesson_id,
-                        active_session_id=active_session,
+                        active_session_id=initial_session,
                         session_expires_at=now_utc + timedelta(seconds=1800),
                         last_heartbeat_at=None,
                         last_second=0,
@@ -488,12 +488,15 @@ async def get_video_playback_ticket(
                     )
                     db.add(progress)
                     await db.flush()
+                active_session = initial_session
             except IntegrityError:
+                # Concurrent race: another worker won and created the row
                 prog_res = await db.execute(prog_query)
                 progress = prog_res.scalar_one()
-
-        if progress:
-            # Check if client passed an existing valid session for a ticket refresh
+                # Adopt the exact session ID persisted by the winner
+                active_session = progress.active_session_id
+        else:
+            # Row already existed prior to this request
             sess_exp = _as_utc(progress.session_expires_at)
             if (
                 session_id
@@ -749,6 +752,7 @@ async def update_lesson_progress(
     return {
         "lesson_id": lesson_id,
         "is_completed": progress.is_completed,
+        "completed_at": _as_utc(progress.completed_at).isoformat() if progress.completed_at else None,
         "last_second": progress.last_second,
         "watched_seconds": progress.watched_seconds,
         "active_session_id": progress.active_session_id,

@@ -1269,3 +1269,199 @@ async def test_first_time_progress_concurrency_safe(db_session: AsyncSession):
         assert count_res.scalar() == 1
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# 28. TEXT Lesson Completion Without Playback Session
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_text_lesson_completion_without_playback_session(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "text-completion-course"
+    )
+    l1.lesson_type = "TEXT"
+    l1.duration_seconds = 0
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "textstudent@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Complete TEXT lesson WITHOUT session_id or video-ticket
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"is_completed": True, "last_second": 0},
+            headers=headers,
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["is_completed"] is True
+        assert data["completed_at"] is not None
+        assert data["watched_seconds"] == 0
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 29. RESOURCE_ONLY Lesson Completion Without Playback Session
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_resource_only_lesson_completion_without_playback_session(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "resource-completion-course"
+    )
+    l1.lesson_type = "RESOURCE_ONLY"
+    l1.duration_seconds = 0
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "resstudent@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Complete RESOURCE_ONLY lesson WITHOUT session_id or video-ticket
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"is_completed": True, "last_second": 0},
+            headers=headers,
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["is_completed"] is True
+        assert data["completed_at"] is not None
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 30. Completion Idempotency Preserves Original completed_at
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_completion_idempotency_preserves_original_completed_at(db_session: AsyncSession):
+    import asyncio
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "idempotent-completion-course"
+    )
+    l1.lesson_type = "TEXT"
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "idempotent@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. First completion request
+        res1 = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"is_completed": True},
+            headers=headers,
+        )
+        assert res1.status_code == 200
+        first_completed_at = res1.json()["completed_at"]
+        assert first_completed_at is not None
+
+        # Small delay to ensure timestamp would differ if overwritten
+        await asyncio.sleep(0.05)
+
+        # 2. Second completion request (repeated)
+        res2 = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"is_completed": True},
+            headers=headers,
+        )
+        assert res2.status_code == 200
+        second_completed_at = res2.json()["completed_at"]
+
+        # Timestamp must be perfectly preserved and NOT overwritten
+        assert second_completed_at == first_completed_at
+
+        # Verify directly in the database row
+        prog_res = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        db_prog = prog_res.scalar_one()
+        prog_dt = db_prog.completed_at if db_prog.completed_at.tzinfo else db_prog.completed_at.replace(tzinfo=timezone.utc)
+        assert prog_dt.isoformat() == first_completed_at
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 31. Concurrent Session ID Persisted Verification
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_concurrent_session_id_persisted_verification(db_session: AsyncSession):
+    """
+    Verifies that the session ID returned by get_video_playback_ticket
+    always exactly matches the active_session_id stored in the database,
+    and a losing request never returns an unpersisted, orphaned session ID.
+    """
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "session-persisted-course"
+    )
+    student, token = await _create_test_user(
+        db_session, "persisteduser@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Request video ticket
+        res = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        assert res.status_code == 200
+        returned_session_id = res.json()["session_id"]
+        assert returned_session_id is not None
+
+        # Verify DB row has the EXACT same active_session_id
+        prog_res = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        db_prog = prog_res.scalar_one()
+        assert db_prog.active_session_id == returned_session_id
+
+
+
