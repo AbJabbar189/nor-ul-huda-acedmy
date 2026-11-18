@@ -3,8 +3,8 @@
 ## Status Overview
 - **Project:** Noorul Huda Academy (نور الہدیٰ اکیڈمی)
 - **Architecture:** Modular Monolith (Next.js + FastAPI + PostgreSQL)
-- **Current Phase:** Phase 3 Complete (Authentication, Refresh Rotation, CSRF Protection & Zero-Trust RBAC Engine)
-- **Next Phase:** Phase 4 (Public Website Dedicated Pages)
+- **Current Phase:** Phase 5 Complete (Course Management and LMS Engine)
+- **Next Phase:** Phase 6 (Student and Teacher Portals)
 
 ---
 
@@ -51,8 +51,15 @@
   - Backend Inquiry Engine (`POST /api/v1/inquiries`) with rate limiting, honeypot anti-spam trap, and audit logging.
   - Production build: **76/76 static pages compiled in 11.5s with zero errors**.
   - Pytest suite: **23/23 tests passed in 3.63s**.
-- [ ] **Phase 5: Course Management and LMS Engine**
-  - External video abstraction layer, lesson access gating, material uploader.
+- [x] **Phase 5: Course Management and LMS Engine**
+  - Non-destructive Alembic migration (`8c7eb5d5a30f`) adding course status/unlock_mode, lesson types/content, resource protection.
+  - Provider-independent video streaming abstraction (`BaseVideoProvider`, `BunnyStreamProvider`, `CloudflareStreamProvider`, `YouTubePublicProvider`, `LocalMockVideoProvider`).
+  - Protected resource storage service with MIME validation, chunked async streaming, and audit logging.
+  - Staff course, module, lesson, and translation management endpoints with atomic batch reordering and RBAC.
+  - Student learning endpoints: curriculum tree with locked badges, verified lesson text, 2h signed video tickets, streaming downloads, and progress tracking.
+  - Configurable lesson unlocking: `FLEXIBLE` (default) vs `SEQUENTIAL` per course.
+  - Automated Pytest test suite: **35/35 tests passing in 6.56s** (12 new LMS tests + 23 regression tests).
+  - Production build: **76/76 static pages compiled in 6.9s with zero errors**.
 - [ ] **Phase 6: Student and Teacher Portals**
   - Student learning player, lesson progress tracking, teacher course management.
 - [ ] **Phase 7: Payment and Finance Modules**

@@ -94,12 +94,40 @@ class Lesson(Base, TimestampMixin):
         String(255),
         nullable=True,
     )
+    # Phase 5: Lesson type (VIDEO | TEXT | HYBRID | RESOURCE_ONLY)
+    lesson_type: Mapped[str] = mapped_column(
+        String(30),
+        default="VIDEO",
+        nullable=False,
+    )
+    # Phase 5: Trilingual text / lecture-notes body
+    content_ur: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    content_ar: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    content_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Phase 5: Per-lesson publish flag (lets instructors draft inside active courses)
+    is_published: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+    # Phase 5: Optional prerequisite lesson (granular sequential chains)
+    prerequisite_lesson_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("lessons.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     __table_args__ = (
         Index("ix_lesson_module_order", "module_id", "order_index"),
     )
 
     module: Mapped["Module"] = relationship("Module", back_populates="lessons")
+    # Self-referential prerequisite relationship
+    prerequisite: Mapped[Optional["Lesson"]] = relationship(
+        "Lesson",
+        remote_side="Lesson.id",
+        foreign_keys="[Lesson.prerequisite_lesson_id]",
+    )
     resources: Mapped[List["LessonResource"]] = relationship(
         "LessonResource",
         back_populates="lesson",
@@ -129,6 +157,9 @@ class LessonResource(Base, TimestampMixin):
     file_path: Mapped[str] = mapped_column(String(500), nullable=False)
     file_type: Mapped[str] = mapped_column(String(50), default="application/pdf", nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Phase 5: Protected flag and download analytics
+    is_protected: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    download_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     lesson: Mapped["Lesson"] = relationship("Lesson", back_populates="resources")
 

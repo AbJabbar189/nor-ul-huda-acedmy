@@ -1,0 +1,3 @@
+
+# Protected course storage - never commit student files
+storage/protected/courses/

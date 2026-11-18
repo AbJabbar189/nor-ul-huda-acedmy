@@ -93,6 +93,19 @@ class Course(Base, TimestampMixin):
         default=True,
         nullable=False,
     )
+    # Phase 5: Explicit lifecycle state machine
+    status: Mapped[str] = mapped_column(
+        String(30),
+        default="DRAFT",
+        nullable=False,
+        index=True,
+    )
+    # Phase 5: Per-course lesson unlock strategy (FLEXIBLE | SEQUENTIAL)
+    unlock_mode: Mapped[str] = mapped_column(
+        String(20),
+        default="FLEXIBLE",
+        nullable=False,
+    )
 
     # Relationships
     category: Mapped[Optional["CourseCategory"]] = relationship(

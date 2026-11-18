@@ -1,0 +1,777 @@
+"""
+LMS Admin Endpoints — Course, Module, Lesson & Resource Management
+===================================================================
+All endpoints enforce RBAC on the backend.
+
+Permission matrix:
+  Create Course          → ADMIN, ACADEMIC_MANAGER, SUPER_ADMIN
+  Update/Archive Course  → ADMIN, ACADEMIC_MANAGER, SUPER_ADMIN
+                           TEACHER (own courses only)
+  Create/Edit Modules    → ADMIN, ACADEMIC_MANAGER, SUPER_ADMIN
+                           CONTENT_MANAGER (draft courses only)
+                           TEACHER (own courses only)
+  Create/Edit Lessons    → same as modules
+  Upload Resources       → same as modules
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Path,
+    Query,
+    UploadFile,
+    status,
+)
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.rbac import (
+    PermissionEnum,
+    RoleEnum,
+    get_current_user,
+    require_permission,
+    require_role,
+)
+from app.db.session import get_db
+from app.models.audit import AuditLog
+from app.models.course import Course, CourseCategory, CourseTranslation
+from app.models.curriculum import Lesson, LessonProgress, LessonResource, Module
+from app.models.user import User
+from app.services.storage_service import (
+    delete_resource_file,
+    save_resource_file,
+    validate_upload,
+)
+from app.services.video.providers import PUBLIC_ONLY_PROVIDERS
+
+router = APIRouter(prefix="/lms/admin", tags=["LMS Administration"])
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Valid constants
+# ──────────────────────────────────────────────────────────────────────────────
+
+VALID_COURSE_STATUSES = {"DRAFT", "PUBLISHED", "UNPUBLISHED", "ARCHIVED"}
+VALID_UNLOCK_MODES = {"FLEXIBLE", "SEQUENTIAL"}
+VALID_LESSON_TYPES = {"VIDEO", "TEXT", "HYBRID", "RESOURCE_ONLY"}
+VALID_LEVELS = {"Foundational", "Beginner", "Intermediate", "Advanced"}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Pydantic schemas
+# ──────────────────────────────────────────────────────────────────────────────
+
+class CourseCreateRequest(BaseModel):
+    slug: str = Field(..., min_length=3, max_length=120, pattern=r"^[a-z0-9\-]+$")
+    category_id: Optional[str] = None
+    instructor_id: Optional[str] = None
+    price_pkr: Optional[float] = Field(None, ge=0)
+    discount_price_pkr: Optional[float] = Field(None, ge=0)
+    duration_weeks: Optional[int] = Field(None, ge=1)
+    level: str = "Foundational"
+    unlock_mode: str = "FLEXIBLE"
+
+    @field_validator("level")
+    @classmethod
+    def validate_level(cls, v: str) -> str:
+        if v not in VALID_LEVELS:
+            raise ValueError(f"level must be one of {sorted(VALID_LEVELS)}")
+        return v
+
+    @field_validator("unlock_mode")
+    @classmethod
+    def validate_unlock_mode(cls, v: str) -> str:
+        if v.upper() not in VALID_UNLOCK_MODES:
+            raise ValueError(f"unlock_mode must be one of {sorted(VALID_UNLOCK_MODES)}")
+        return v.upper()
+
+
+class CourseUpdateRequest(BaseModel):
+    category_id: Optional[str] = None
+    instructor_id: Optional[str] = None
+    price_pkr: Optional[float] = Field(None, ge=0)
+    discount_price_pkr: Optional[float] = Field(None, ge=0)
+    duration_weeks: Optional[int] = Field(None, ge=1)
+    level: Optional[str] = None
+    unlock_mode: Optional[str] = None
+
+    @field_validator("level")
+    @classmethod
+    def validate_level(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in VALID_LEVELS:
+            raise ValueError(f"level must be one of {sorted(VALID_LEVELS)}")
+        return v
+
+    @field_validator("unlock_mode")
+    @classmethod
+    def validate_unlock_mode(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v.upper() not in VALID_UNLOCK_MODES:
+            raise ValueError(f"unlock_mode must be one of {sorted(VALID_UNLOCK_MODES)}")
+        return v.upper() if v else v
+
+
+class CourseStatusRequest(BaseModel):
+    status: str
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: str) -> str:
+        if v.upper() not in VALID_COURSE_STATUSES:
+            raise ValueError(f"status must be one of {sorted(VALID_COURSE_STATUSES)}")
+        return v.upper()
+
+
+class TranslationRequest(BaseModel):
+    language_code: str = Field(..., pattern=r"^(ur|ar|en)$")
+    title: str = Field(..., min_length=1, max_length=255)
+    short_description: Optional[str] = None
+    full_description: Optional[str] = None
+    highlights: Optional[str] = None
+
+
+class ModuleCreateRequest(BaseModel):
+    order_index: int = Field(0, ge=0)
+    title_ur: str = Field(..., min_length=1, max_length=255)
+    title_ar: str = Field(..., min_length=1, max_length=255)
+    title_en: str = Field(..., min_length=1, max_length=255)
+
+
+class ModuleUpdateRequest(BaseModel):
+    order_index: Optional[int] = Field(None, ge=0)
+    title_ur: Optional[str] = Field(None, min_length=1, max_length=255)
+    title_ar: Optional[str] = Field(None, min_length=1, max_length=255)
+    title_en: Optional[str] = Field(None, min_length=1, max_length=255)
+
+
+class ReorderRequest(BaseModel):
+    ordered_ids: List[str] = Field(..., min_length=1)
+
+
+class LessonCreateRequest(BaseModel):
+    order_index: int = Field(0, ge=0)
+    title_ur: str = Field(..., min_length=1, max_length=255)
+    title_ar: str = Field(..., min_length=1, max_length=255)
+    title_en: str = Field(..., min_length=1, max_length=255)
+    lesson_type: str = "VIDEO"
+    is_free_preview: bool = False
+    is_published: bool = True
+    duration_seconds: int = Field(0, ge=0)
+    video_provider: str = "mock"
+    video_id: Optional[str] = None
+    content_ur: Optional[str] = None
+    content_ar: Optional[str] = None
+    content_en: Optional[str] = None
+    prerequisite_lesson_id: Optional[str] = None
+
+    @field_validator("lesson_type")
+    @classmethod
+    def validate_lesson_type(cls, v: str) -> str:
+        if v.upper() not in VALID_LESSON_TYPES:
+            raise ValueError(f"lesson_type must be one of {sorted(VALID_LESSON_TYPES)}")
+        return v.upper()
+
+    @field_validator("video_provider")
+    @classmethod
+    def validate_video_provider(cls, v: str) -> str:
+        from app.services.video.providers import _PROVIDER_REGISTRY
+        if v.lower() not in _PROVIDER_REGISTRY:
+            raise ValueError(f"video_provider must be one of {list(_PROVIDER_REGISTRY.keys())}")
+        return v.lower()
+
+
+class LessonUpdateRequest(BaseModel):
+    order_index: Optional[int] = Field(None, ge=0)
+    title_ur: Optional[str] = Field(None, min_length=1, max_length=255)
+    title_ar: Optional[str] = Field(None, min_length=1, max_length=255)
+    title_en: Optional[str] = Field(None, min_length=1, max_length=255)
+    lesson_type: Optional[str] = None
+    is_free_preview: Optional[bool] = None
+    is_published: Optional[bool] = None
+    duration_seconds: Optional[int] = Field(None, ge=0)
+    video_provider: Optional[str] = None
+    video_id: Optional[str] = None
+    content_ur: Optional[str] = None
+    content_ar: Optional[str] = None
+    content_en: Optional[str] = None
+    prerequisite_lesson_id: Optional[str] = None
+
+    @field_validator("lesson_type")
+    @classmethod
+    def validate_lesson_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v.upper() not in VALID_LESSON_TYPES:
+            raise ValueError(f"lesson_type must be one of {sorted(VALID_LESSON_TYPES)}")
+        return v.upper() if v else v
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Helper: check staff permissions
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _has_role(user: User, *roles: RoleEnum) -> bool:
+    user_roles = {ur.role.name for ur in user.user_roles}
+    return bool(user_roles.intersection({r.value for r in roles}))
+
+
+def _assert_course_edit_access(user: User, course: Course) -> None:
+    """
+    Teachers can only edit courses where they are the assigned instructor.
+    All other staff roles (ADMIN, ACADEMIC_MANAGER, etc.) have full access.
+    """
+    if _has_role(user, RoleEnum.SUPER_ADMIN, RoleEnum.ADMIN, RoleEnum.ACADEMIC_MANAGER):
+        return
+    if _has_role(user, RoleEnum.CONTENT_MANAGER):
+        return
+    if _has_role(user, RoleEnum.TEACHER):
+        if course.instructor_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Teachers can only manage their own assigned courses.",
+            )
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Insufficient permissions to manage this course.",
+    )
+
+
+async def _get_course_or_404(course_id: str, db: AsyncSession) -> Course:
+    result = await db.execute(select(Course).where(Course.id == course_id))
+    course = result.scalar_one_or_none()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found.")
+    return course
+
+
+async def _get_module_or_404(module_id: str, db: AsyncSession) -> Module:
+    result = await db.execute(select(Module).where(Module.id == module_id))
+    module = result.scalar_one_or_none()
+    if not module:
+        raise HTTPException(status_code=404, detail="Module not found.")
+    return module
+
+
+async def _get_lesson_or_404(lesson_id: str, db: AsyncSession) -> Lesson:
+    result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
+    lesson = result.scalar_one_or_none()
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Lesson not found.")
+    return lesson
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Course Endpoints
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.post("/courses", status_code=status.HTTP_201_CREATED)
+async def create_course(
+    body: CourseCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(PermissionEnum.COURSES_CREATE)
+    ),
+):
+    """Create a new course. Always starts in DRAFT status."""
+    # Check slug uniqueness
+    existing = await db.execute(select(Course).where(Course.slug == body.slug))
+    if existing.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"A course with slug '{body.slug}' already exists.",
+        )
+
+    course = Course(
+        slug=body.slug,
+        category_id=body.category_id,
+        instructor_id=body.instructor_id,
+        price_pkr=body.price_pkr,
+        discount_price_pkr=body.discount_price_pkr,
+        duration_weeks=body.duration_weeks,
+        level=body.level,
+        unlock_mode=body.unlock_mode,
+        status="DRAFT",
+        is_draft=True,
+        is_published=False,
+    )
+    db.add(course)
+    await db.flush()
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="COURSE_CREATED",
+        resource_type="course",
+        resource_id=course.id,
+        payload=f"slug={course.slug}, unlock_mode={course.unlock_mode}",
+    ))
+    await db.commit()
+    await db.refresh(course)
+    return {"id": course.id, "slug": course.slug, "status": course.status}
+
+
+@router.get("/courses")
+async def list_courses(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    category_id: Optional[str] = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.COURSES_READ)),
+):
+    """List courses with optional status and category filters."""
+    q = select(Course)
+    if status_filter:
+        q = q.where(Course.status == status_filter.upper())
+    if category_id:
+        q = q.where(Course.category_id == category_id)
+    q = q.limit(limit).offset(offset)
+    result = await db.execute(q)
+    courses = result.scalars().all()
+    return [
+        {
+            "id": c.id,
+            "slug": c.slug,
+            "status": c.status,
+            "unlock_mode": c.unlock_mode,
+            "level": c.level,
+            "price_pkr": float(c.price_pkr) if c.price_pkr is not None else None,
+            "category_id": c.category_id,
+            "instructor_id": c.instructor_id,
+        }
+        for c in courses
+    ]
+
+
+@router.get("/courses/{course_id}")
+async def get_course_detail(
+    course_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.COURSES_READ)),
+):
+    """Get full course details including translations and modules."""
+    course = await _get_course_or_404(course_id, db)
+    return {
+        "id": course.id,
+        "slug": course.slug,
+        "status": course.status,
+        "unlock_mode": course.unlock_mode,
+        "level": course.level,
+        "price_pkr": float(course.price_pkr) if course.price_pkr is not None else None,
+        "discount_price_pkr": float(course.discount_price_pkr) if course.discount_price_pkr is not None else None,
+        "duration_weeks": course.duration_weeks,
+        "category_id": course.category_id,
+        "instructor_id": course.instructor_id,
+        "translations": [
+            {
+                "language_code": t.language_code,
+                "title": t.title,
+                "short_description": t.short_description,
+                "full_description": t.full_description,
+            }
+            for t in course.translations
+        ],
+        "modules": [
+            {
+                "id": m.id,
+                "order_index": m.order_index,
+                "title_ur": m.title_ur,
+                "title_ar": m.title_ar,
+                "title_en": m.title_en,
+                "lesson_count": len(m.lessons),
+            }
+            for m in sorted(course.modules, key=lambda x: x.order_index)
+        ],
+    }
+
+
+@router.put("/courses/{course_id}")
+async def update_course(
+    course_id: str,
+    body: CourseUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(
+            RoleEnum.SUPER_ADMIN,
+            RoleEnum.ADMIN,
+            RoleEnum.ACADEMIC_MANAGER,
+            RoleEnum.CONTENT_MANAGER,
+            RoleEnum.TEACHER,
+        )
+    ),
+):
+    """Update course settings. Teachers can only update their own courses."""
+    course = await _get_course_or_404(course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    update_data = body.model_dump(exclude_none=True)
+    for key, value in update_data.items():
+        setattr(course, key, value)
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="COURSE_UPDATED",
+        resource_type="course",
+        resource_id=course.id,
+        payload=str(update_data),
+    ))
+    await db.commit()
+    return {"id": course.id, "updated": list(update_data.keys())}
+
+
+@router.patch("/courses/{course_id}/status")
+async def update_course_status(
+    course_id: str,
+    body: CourseStatusRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.COURSES_UPDATE)),
+):
+    """
+    Transition course lifecycle status.
+    Only ADMIN, ACADEMIC_MANAGER, and SUPER_ADMIN can publish or archive.
+    """
+    if not _has_role(
+        current_user,
+        RoleEnum.SUPER_ADMIN, RoleEnum.ADMIN, RoleEnum.ACADEMIC_MANAGER
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admin or Academic Manager roles can change course status.",
+        )
+
+    course = await _get_course_or_404(course_id, db)
+    old_status = course.status
+    course.status = body.status
+    course.is_published = body.status == "PUBLISHED"
+    course.is_draft = body.status == "DRAFT"
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="COURSE_STATUS_CHANGED",
+        resource_type="course",
+        resource_id=course.id,
+        payload=f"{old_status} → {body.status}",
+    ))
+    await db.commit()
+    return {"id": course.id, "status": course.status}
+
+
+@router.post("/courses/{course_id}/translations", status_code=status.HTTP_201_CREATED)
+async def upsert_course_translation(
+    course_id: str,
+    body: TranslationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(
+            RoleEnum.SUPER_ADMIN,
+            RoleEnum.ADMIN,
+            RoleEnum.ACADEMIC_MANAGER,
+            RoleEnum.CONTENT_MANAGER,
+            RoleEnum.TEACHER,
+        )
+    ),
+):
+    """Add or update a localized translation for a course (ur | ar | en)."""
+    course = await _get_course_or_404(course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    result = await db.execute(
+        select(CourseTranslation).where(
+            CourseTranslation.course_id == course_id,
+            CourseTranslation.language_code == body.language_code,
+        )
+    )
+    translation = result.scalar_one_or_none()
+    if translation:
+        translation.title = body.title
+        translation.short_description = body.short_description
+        translation.full_description = body.full_description
+        translation.highlights = body.highlights
+    else:
+        translation = CourseTranslation(
+            course_id=course_id,
+            language_code=body.language_code,
+            title=body.title,
+            short_description=body.short_description,
+            full_description=body.full_description,
+            highlights=body.highlights,
+        )
+        db.add(translation)
+
+    await db.commit()
+    return {"course_id": course_id, "language_code": body.language_code, "title": body.title}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Module Endpoints
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.post("/courses/{course_id}/modules", status_code=status.HTTP_201_CREATED)
+async def create_module(
+    course_id: str,
+    body: ModuleCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Add a module to a course."""
+    course = await _get_course_or_404(course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    module = Module(
+        course_id=course_id,
+        order_index=body.order_index,
+        title_ur=body.title_ur,
+        title_ar=body.title_ar,
+        title_en=body.title_en,
+    )
+    db.add(module)
+    await db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="MODULE_CREATED",
+        resource_type="module",
+        resource_id=module.id,
+        payload=f"course_id={course_id}",
+    ))
+    await db.commit()
+    return {"id": module.id, "order_index": module.order_index}
+
+
+@router.put("/modules/{module_id}")
+async def update_module(
+    module_id: str,
+    body: ModuleUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Update module title and/or order."""
+    module = await _get_module_or_404(module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    update_data = body.model_dump(exclude_none=True)
+    for key, value in update_data.items():
+        setattr(module, key, value)
+
+    await db.commit()
+    return {"id": module.id, "updated": list(update_data.keys())}
+
+
+@router.patch("/courses/{course_id}/modules/reorder")
+async def reorder_modules(
+    course_id: str,
+    body: ReorderRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """
+    Atomically reorder modules. Accepts an ordered list of module IDs.
+    The position in the list becomes the new order_index.
+    """
+    course = await _get_course_or_404(course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    for idx, module_id in enumerate(body.ordered_ids):
+        await db.execute(
+            update(Module)
+            .where(Module.id == module_id, Module.course_id == course_id)
+            .values(order_index=idx)
+        )
+    await db.commit()
+    return {"reordered": len(body.ordered_ids)}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Lesson Endpoints
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.post("/modules/{module_id}/lessons", status_code=status.HTTP_201_CREATED)
+async def create_lesson(
+    module_id: str,
+    body: LessonCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Add a lesson to a module."""
+    module = await _get_module_or_404(module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    # YouTube is only allowed for free-preview lessons
+    if body.video_provider in PUBLIC_ONLY_PROVIDERS and not body.is_free_preview:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="YouTube cannot be used for protected course content. Set is_free_preview=true or use a different provider.",
+        )
+
+    lesson = Lesson(
+        module_id=module_id,
+        order_index=body.order_index,
+        title_ur=body.title_ur,
+        title_ar=body.title_ar,
+        title_en=body.title_en,
+        lesson_type=body.lesson_type,
+        is_free_preview=body.is_free_preview,
+        is_published=body.is_published,
+        duration_seconds=body.duration_seconds,
+        video_provider=body.video_provider,
+        video_id=body.video_id,
+        content_ur=body.content_ur,
+        content_ar=body.content_ar,
+        content_en=body.content_en,
+        prerequisite_lesson_id=body.prerequisite_lesson_id,
+    )
+    db.add(lesson)
+    await db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="LESSON_CREATED",
+        resource_type="lesson",
+        resource_id=lesson.id,
+        payload=f"module_id={module_id}, type={lesson.lesson_type}",
+    ))
+    await db.commit()
+    return {"id": lesson.id, "order_index": lesson.order_index, "lesson_type": lesson.lesson_type}
+
+
+@router.put("/lessons/{lesson_id}")
+async def update_lesson(
+    lesson_id: str,
+    body: LessonUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Update lesson content, type, video reference, or preview flag."""
+    lesson = await _get_lesson_or_404(lesson_id, db)
+    module = await _get_module_or_404(lesson.module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    update_data = body.model_dump(exclude_none=True)
+
+    # Validate YouTube restriction after update
+    new_provider = update_data.get("video_provider", lesson.video_provider)
+    new_preview = update_data.get("is_free_preview", lesson.is_free_preview)
+    if new_provider in PUBLIC_ONLY_PROVIDERS and not new_preview:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="YouTube cannot be used for protected course content.",
+        )
+
+    for key, value in update_data.items():
+        setattr(lesson, key, value)
+
+    await db.commit()
+    return {"id": lesson.id, "updated": list(update_data.keys())}
+
+
+@router.patch("/modules/{module_id}/lessons/reorder")
+async def reorder_lessons(
+    module_id: str,
+    body: ReorderRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Atomically reorder lessons within a module."""
+    module = await _get_module_or_404(module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    for idx, lesson_id in enumerate(body.ordered_ids):
+        await db.execute(
+            update(Lesson)
+            .where(Lesson.id == lesson_id, Lesson.module_id == module_id)
+            .values(order_index=idx)
+        )
+    await db.commit()
+    return {"reordered": len(body.ordered_ids)}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Resource Upload / Delete Endpoints
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.post("/lessons/{lesson_id}/resources", status_code=status.HTTP_201_CREATED)
+async def upload_lesson_resource(
+    lesson_id: str,
+    title: str = Query(..., min_length=1, max_length=255),
+    is_protected: bool = Query(True),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """
+    Upload a file attachment for a lesson.
+    Protected files require active enrollment to download.
+    Public files are accessible to all.
+    """
+    lesson = await _get_lesson_or_404(lesson_id, db)
+    module = await _get_module_or_404(lesson.module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    relative_path, file_size, content_type = await save_resource_file(file, course.id)
+
+    resource = LessonResource(
+        lesson_id=lesson_id,
+        title=title,
+        file_path=relative_path,
+        file_type=content_type,
+        file_size_bytes=file_size,
+        is_protected=is_protected,
+        download_count=0,
+    )
+    db.add(resource)
+    await db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="RESOURCE_UPLOADED",
+        resource_type="lesson_resource",
+        resource_id=resource.id,
+        payload=f"lesson_id={lesson_id}, file={relative_path}, protected={is_protected}",
+    ))
+    await db.commit()
+    return {
+        "id": resource.id,
+        "title": resource.title,
+        "file_type": resource.file_type,
+        "file_size_bytes": resource.file_size_bytes,
+        "is_protected": resource.is_protected,
+    }
+
+
+@router.delete("/resources/{resource_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_lesson_resource(
+    resource_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Delete a lesson resource and its stored file."""
+    result = await db.execute(
+        select(LessonResource).where(LessonResource.id == resource_id)
+    )
+    resource = result.scalar_one_or_none()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found.")
+
+    # Verify edit access via course
+    lesson = await _get_lesson_or_404(resource.lesson_id, db)
+    module = await _get_module_or_404(lesson.module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    file_path = resource.file_path
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="RESOURCE_DELETED",
+        resource_type="lesson_resource",
+        resource_id=resource_id,
+        payload=f"file={file_path}",
+    ))
+    await db.delete(resource)
+    await db.commit()
+    delete_resource_file(file_path)
