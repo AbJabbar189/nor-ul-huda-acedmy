@@ -44,6 +44,10 @@ def set_auth_cookies(
     csrf_token: str,
 ) -> None:
     is_secure = not settings.DEBUG
+    if settings.APP_ENV.lower() == "production" and not is_secure:
+        raise RuntimeError(
+            "Security violation: Cannot issue unencrypted non-Secure cookies in production environment."
+        )
     # Access token (HttpOnly, scoped to API namespace)
     response.set_cookie(
         key="access_token",

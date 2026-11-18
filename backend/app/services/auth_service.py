@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
+from app.core.csrf import generate_csrf_token
 from app.core.rbac import RoleEnum
 from app.core.security import (
     create_access_token,
@@ -161,8 +162,8 @@ class AuthService:
         )
         db.add(refresh_record)
 
-        # CSRF token
-        csrf_token = generate_secure_token()
+        # CSRF token bound cryptographically to authenticated user
+        csrf_token = generate_csrf_token(user.id)
 
         audit = AuditLog(
             user_id=user.id,
@@ -248,7 +249,7 @@ class AuthService:
 
         primary_role = user.user_roles[0].role.name if user.user_roles else "STUDENT"
         new_access_token = create_access_token(subject=user.id, role=primary_role)
-        new_csrf_token = generate_secure_token()
+        new_csrf_token = generate_csrf_token(user.id)
 
         await db.commit()
         return user, new_access_token, raw_new_refresh_token, new_csrf_token

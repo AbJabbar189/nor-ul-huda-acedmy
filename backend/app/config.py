@@ -1,5 +1,5 @@
 from typing import List, Union
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +32,22 @@ class Settings(BaseSettings):
         elif isinstance(v, (list, str)):
             return v  # handled by pydantic json decoder
         return ["http://localhost:3000"]
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """
+        Enforce strict production safeguards:
+        - Prevents running in production with DEBUG=True.
+        - Prevents running in production with default or weak SECRET_KEY.
+        """
+        if self.APP_ENV.lower() == "production":
+            if self.DEBUG:
+                raise ValueError("CRITICAL SECURITY ERROR: DEBUG must be False in production environment.")
+            if self.SECRET_KEY == "insecure-default-change-me" or len(self.SECRET_KEY) < 32:
+                raise ValueError(
+                    "CRITICAL SECURITY ERROR: Production requires a secure SECRET_KEY of at least 32 characters."
+                )
+        return self
 
 
 settings = Settings()

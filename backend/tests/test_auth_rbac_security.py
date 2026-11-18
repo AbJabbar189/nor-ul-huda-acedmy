@@ -1,5 +1,8 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
+from app.config import Settings
+from app.core.csrf import generate_csrf_token
 from app.core.rate_limit import login_rate_limiter
 from app.core.rbac import RoleEnum
 from app.core.security import create_access_token, hash_password
@@ -208,34 +211,100 @@ async def test_refresh_token_rotation_and_reuse_detection(db_session: AsyncSessi
 
 
 @pytest.mark.asyncio
-async def test_csrf_double_submit_protection(db_session: AsyncSession):
-    user = User(
-        email="csrf_test@noorulhuda.test",
-        full_name="CSRF Tester",
+async def test_csrf_double_submit_and_cryptographic_session_binding(db_session: AsyncSession):
+    # Setup User A (Legitimate session) and User B (Attacker / Other session)
+    user_a = User(
+        email="csrf_user_a@example.com",
+        full_name="User Alpha",
         password_hash=hash_password("Pass123!"),
     )
-    db_session.add(user)
+    user_b = User(
+        email="csrf_user_b@example.com",
+        full_name="User Beta",
+        password_hash=hash_password("Pass123!"),
+    )
+    db_session.add_all([user_a, user_b])
     await db_session.commit()
 
-    token = create_access_token(subject=user.id, role="STUDENT")
+    token_a = create_access_token(subject=user_a.id, role="STUDENT")
+    token_b = create_access_token(subject=user_b.id, role="STUDENT")
+
+    valid_csrf_a = generate_csrf_token(user_a.id)
+    csrf_b = generate_csrf_token(user_b.id)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # Case A: Request has auth cookie and csrf cookie, but MISSING x-csrf-token header -> 403 Forbidden
-        client.cookies.set("access_token", token)
-        client.cookies.set("csrf_token", "valid-csrf-token-abc")
+        # Case 1: Missing X-CSRF-Token header -> 403 Forbidden
+        client.cookies.set("access_token", token_a)
+        client.cookies.set("csrf_token", valid_csrf_a)
+        res_no_header = await client.post("/api/v1/auth/logout")
+        assert res_no_header.status_code == 403
+        assert "CSRF" in res_no_header.json()["detail"]
 
-        res_blocked = await client.post("/api/v1/auth/logout")
-        assert res_blocked.status_code == 403
-        assert "CSRF" in res_blocked.json()["detail"]
-
-        # Case B: Request provides matching x-csrf-token header -> 200 OK
-        res_allowed = await client.post(
+        # Case 2: Missing csrf_token cookie -> 403 Forbidden
+        client.cookies.clear()
+        client.cookies.set("access_token", token_a)
+        res_no_cookie = await client.post(
             "/api/v1/auth/logout",
-            headers={"x-csrf-token": "valid-csrf-token-abc"},
+            headers={"x-csrf-token": valid_csrf_a},
         )
-        assert res_allowed.status_code == 200
-        assert res_allowed.json()["message"] == "Logged out successfully"
+        assert res_no_cookie.status_code == 403
+
+        # Case 3: Tampered/Modified CSRF token signature -> 403 Forbidden
+        tampered_csrf = valid_csrf_a[:-6] + "abcdef"
+        client.cookies.set("csrf_token", tampered_csrf)
+        res_tampered = await client.post(
+            "/api/v1/auth/logout",
+            headers={"x-csrf-token": tampered_csrf},
+        )
+        assert res_tampered.status_code == 403
+        assert "forged or belongs to another session" in res_tampered.json()["detail"]
+
+        # Case 4: Cookie-injection / Cross-session token tossing attack -> 403 Forbidden
+        # Attacker injects User B's CSRF token into User A's browser
+        client.cookies.set("csrf_token", csrf_b)
+        res_cross_session = await client.post(
+            "/api/v1/auth/logout",
+            headers={"x-csrf-token": csrf_b},
+        )
+        assert res_cross_session.status_code == 403
+        assert "forged or belongs to another session" in res_cross_session.json()["detail"]
+
+        # Case 5: Valid cryptographic token strictly bound to User A -> 200 OK
+        client.cookies.set("csrf_token", valid_csrf_a)
+        res_valid = await client.post(
+            "/api/v1/auth/logout",
+            headers={"x-csrf-token": valid_csrf_a},
+        )
+        assert res_valid.status_code == 200
+        assert res_valid.json()["message"] == "Logged out successfully"
+
+
+def test_production_environment_security_enforcement():
+    """Verify that production startup strictly rejects DEBUG=True and weak/default SECRET_KEY."""
+    # 1. Production with DEBUG=True must be rejected
+    with pytest.raises(ValidationError) as exc_debug:
+        Settings(APP_ENV="production", DEBUG=True, SECRET_KEY="a" * 32)
+    assert "DEBUG must be False in production" in str(exc_debug.value)
+
+    # 2. Production with default SECRET_KEY must be rejected
+    with pytest.raises(ValidationError) as exc_secret:
+        Settings(APP_ENV="production", DEBUG=False, SECRET_KEY="insecure-default-change-me")
+    assert "Production requires a secure SECRET_KEY" in str(exc_secret.value)
+
+    # 3. Production with short SECRET_KEY must be rejected
+    with pytest.raises(ValidationError) as exc_short:
+        Settings(APP_ENV="production", DEBUG=False, SECRET_KEY="short-secret-key")
+    assert "at least 32 characters" in str(exc_short.value)
+
+    # 4. Valid production settings must succeed
+    prod_settings = Settings(
+        APP_ENV="production",
+        DEBUG=False,
+        SECRET_KEY="production-super-strong-secret-key-32chars!!",
+    )
+    assert prod_settings.DEBUG is False
+    assert prod_settings.APP_ENV == "production"
 
 
 @pytest.mark.asyncio
