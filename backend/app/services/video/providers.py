@@ -61,7 +61,7 @@ class BaseVideoProvider:
         video_id: str,
         user_id: str,
         client_ip: str,
-        expiry_seconds: int = 7200,
+        expiry_seconds: int = 1800,
     ) -> VideoPlaybackTicket:
         raise NotImplementedError
 
@@ -98,7 +98,7 @@ class LocalMockVideoProvider(BaseVideoProvider):
         video_id: str,
         user_id: str,
         client_ip: str,
-        expiry_seconds: int = 7200,
+        expiry_seconds: int = 1800,
     ) -> VideoPlaybackTicket:
         expires_at = int(time.time()) + expiry_seconds
         signature = hmac.new(
@@ -154,7 +154,7 @@ class BunnyStreamProvider(BaseVideoProvider):
         video_id: str,
         user_id: str,
         client_ip: str,
-        expiry_seconds: int = 7200,
+        expiry_seconds: int = 1800,
     ) -> VideoPlaybackTicket:
         if not self.validate_provider_configuration():
             raise RuntimeError(
@@ -209,7 +209,7 @@ class CloudflareStreamProvider(BaseVideoProvider):
         video_id: str,
         user_id: str,
         client_ip: str,
-        expiry_seconds: int = 7200,
+        expiry_seconds: int = 1800,
     ) -> VideoPlaybackTicket:
         if not self.validate_provider_configuration():
             raise RuntimeError(
@@ -268,7 +268,7 @@ class YouTubePublicProvider(BaseVideoProvider):
         video_id: str,
         user_id: str,
         client_ip: str,
-        expiry_seconds: int = 7200,
+        expiry_seconds: int = 1800,
     ) -> VideoPlaybackTicket:
         playback_url = f"https://www.youtube.com/embed/{video_id}"
         return VideoPlaybackTicket(
@@ -285,13 +285,14 @@ class YouTubePublicProvider(BaseVideoProvider):
 
 _PROVIDER_REGISTRY: dict[str, type[BaseVideoProvider]] = {
     "mock": LocalMockVideoProvider,
+    "independent": LocalMockVideoProvider,  # Backward compatibility alias
     "bunny": BunnyStreamProvider,
     "cloudflare": CloudflareStreamProvider,
     "youtube": YouTubePublicProvider,
 }
 
 # Providers considered suitable for protected (non-free-preview) content
-PROTECTED_PROVIDERS = {"mock", "bunny", "cloudflare"}
+PROTECTED_PROVIDERS = {"mock", "independent", "bunny", "cloudflare"}
 # Providers only suitable for free-preview public content
 PUBLIC_ONLY_PROVIDERS = {"youtube"}
 

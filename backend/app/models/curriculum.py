@@ -87,7 +87,7 @@ class Lesson(Base, TimestampMixin):
     )
     video_provider: Mapped[str] = mapped_column(
         String(50),
-        default="independent",  # vimeo | cloudflare | bunny | youtube | independent
+        default="mock",  # mock | bunny | cloudflare | youtube | independent
         nullable=False,
     )
     video_id: Mapped[Optional[str]] = mapped_column(

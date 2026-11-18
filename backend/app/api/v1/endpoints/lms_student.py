@@ -447,7 +447,7 @@ async def get_video_playback_ticket(
         video_id=lesson.video_id,
         user_id=user_id,
         client_ip=client_ip,
-        expiry_seconds=7200,  # 2 hours
+        expiry_seconds=1800,  # 30 minutes
     )
 
     # Audit playback ticket issuance
@@ -534,32 +534,27 @@ async def update_lesson_progress(
 ):
     """
     Update student lesson playback position or mark completed.
-    Requires an active enrollment for the parent course.
+    Enforces lesson authorization and server-side completion validation.
     """
-    lesson_res = await db.execute(
-        select(Lesson)
-        .options(selectinload(Lesson.module))
-        .where(Lesson.id == lesson_id)
-    )
-    lesson = lesson_res.scalar_one_or_none()
-    if not lesson or not lesson.module:
-        raise HTTPException(status_code=404, detail="Lesson not found.")
-
-    course_id = lesson.module.course_id
-
-    # Verify enrollment
-    enr_res = await db.execute(
-        select(Enrollment).where(
-            Enrollment.user_id == current_user.id,
-            Enrollment.course_id == course_id,
-        )
-    )
-    enrollment = enr_res.scalar_one_or_none()
-    if not enrollment or enrollment.status != "ACTIVE":
+    lesson, course, enrollment = await verify_lesson_access(lesson_id, current_user, db)
+    if not enrollment:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Active enrollment required to track lesson progress.",
+            detail="Active student enrollment required to track lesson progress.",
         )
+
+    # Server-side validation of completion criteria
+    if body.is_completed:
+        if lesson.lesson_type in ("VIDEO", "HYBRID") and lesson.duration_seconds > 0:
+            min_required_seconds = int(0.8 * lesson.duration_seconds)
+            if body.last_second < min_required_seconds:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Cannot mark video lesson complete: minimum 80% playback required "
+                        f"({min_required_seconds}s). Reported progress: {body.last_second}s."
+                    ),
+                )
 
     # Upsert LessonProgress
     prog_res = await db.execute(
@@ -570,24 +565,27 @@ async def update_lesson_progress(
     )
     progress = prog_res.scalar_one_or_none()
 
+    effective_last_second = (
+        min(body.last_second, lesson.duration_seconds)
+        if lesson.duration_seconds > 0
+        else body.last_second
+    )
+
     now_utc = datetime.now(timezone.utc)
     if not progress:
         progress = LessonProgress(
             enrollment_id=enrollment.id,
             lesson_id=lesson_id,
-            last_second=body.last_second,
+            last_second=effective_last_second,
             is_completed=body.is_completed,
             completed_at=now_utc if body.is_completed else None,
         )
         db.add(progress)
     else:
-        progress.last_second = body.last_second
+        progress.last_second = max(progress.last_second, effective_last_second)
         if body.is_completed and not progress.is_completed:
             progress.is_completed = True
             progress.completed_at = now_utc
-        elif not body.is_completed and progress.is_completed:
-            # Do not unmark completed once done
-            pass
 
     await db.commit()
     return {

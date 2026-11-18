@@ -575,6 +575,25 @@ async def reorder_modules(
     course = await _get_course_or_404(course_id, db)
     _assert_course_edit_access(current_user, course)
 
+    # Validate that all submitted IDs belong to this course
+    mod_res = await db.execute(
+        select(Module.id).where(Module.course_id == course_id)
+    )
+    existing_mod_ids = set(mod_res.scalars().all())
+
+    submitted_set = set(body.ordered_ids)
+    if len(submitted_set) != len(body.ordered_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate module IDs found in reorder request.",
+        )
+    if not submitted_set.issubset(existing_mod_ids):
+        invalid_ids = submitted_set - existing_mod_ids
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid module IDs for course '{course_id}': {sorted(invalid_ids)}",
+        )
+
     for idx, module_id in enumerate(body.ordered_ids):
         await db.execute(
             update(Module)
@@ -680,6 +699,25 @@ async def reorder_lessons(
     module = await _get_module_or_404(module_id, db)
     course = await _get_course_or_404(module.course_id, db)
     _assert_course_edit_access(current_user, course)
+
+    # Validate that all submitted IDs belong to this module
+    les_res = await db.execute(
+        select(Lesson.id).where(Lesson.module_id == module_id)
+    )
+    existing_les_ids = set(les_res.scalars().all())
+
+    submitted_set = set(body.ordered_ids)
+    if len(submitted_set) != len(body.ordered_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate lesson IDs found in reorder request.",
+        )
+    if not submitted_set.issubset(existing_les_ids):
+        invalid_ids = submitted_set - existing_les_ids
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid lesson IDs for module '{module_id}': {sorted(invalid_ids)}",
+        )
 
     for idx, lesson_id in enumerate(body.ordered_ids):
         await db.execute(

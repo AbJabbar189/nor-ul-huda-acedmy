@@ -522,3 +522,271 @@ async def test_teacher_cross_course_isolation(db_session: AsyncSession):
             headers=headers1,
         )
         assert res_ok.status_code == 200
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 13. Locked Lesson Progress Completion Rejected (Sequential Protection)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_locked_lesson_progress_completion_rejected(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "seq-prog-locked-course", unlock_mode="SEQUENTIAL"
+    )
+    student, token = await _create_test_user(
+        db_session, "seqhacker@test.com", RoleEnum.STUDENT
+    )
+
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        # Student attempts to mark Lesson 2 complete directly without doing Lesson 1 -> 403
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l2.id}/progress",
+            json={"last_second": 300, "is_completed": True},
+            headers=headers,
+        )
+        assert res.status_code == 403
+        assert "complete the previous lesson" in res.json()["detail"].lower()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 14. Unpublished Lesson Progress Rejected
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_unpublished_lesson_progress_rejected(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "unpub-prog-course"
+    )
+    # Create draft unpublished lesson
+    l_draft = Lesson(
+        module_id=module.id,
+        order_index=2,
+        title_ur="ڈرافٹ سبق",
+        title_ar="درس مسودة",
+        title_en="Draft Lesson",
+        is_published=False,
+    )
+    db_session.add(l_draft)
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "draftprog@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        # Progress on unpublished lesson -> 404
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l_draft.id}/progress",
+            json={"last_second": 100, "is_completed": True},
+            headers=headers,
+        )
+        assert res.status_code == 404
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 15. Server-Side Video Completion Validation (80% Playback Threshold)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_video_completion_threshold_validation(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "duration-validation-course"
+    )
+    # Set duration to 1,000 seconds (80% = 800s)
+    l1.duration_seconds = 1000
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "threshold@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Submitting premature completion (300s / 1000s = 30%) -> 400 Bad Request
+        res_fail = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"last_second": 300, "is_completed": True},
+            headers=headers,
+        )
+        assert res_fail.status_code == 400
+        assert "minimum 80% playback required" in res_fail.json()["detail"].lower()
+
+        # Regular heartbeat without is_completed -> 200 OK
+        res_hb = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"last_second": 300, "is_completed": False},
+            headers=headers,
+        )
+        assert res_hb.status_code == 200
+        assert res_hb.json()["is_completed"] is False
+
+        # Submitting >= 80% playback (850s / 1000s = 85%) -> 200 OK & completed
+        res_ok = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"last_second": 850, "is_completed": True},
+            headers=headers,
+        )
+        assert res_ok.status_code == 200
+        assert res_ok.json()["is_completed"] is True
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 16. Unauthorized Student Progress Update Rejected
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_unauthorized_student_progress_rejected(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "unauth-prog-course"
+    )
+    student, token = await _create_test_user(
+        db_session, "unauthenr@test.com", RoleEnum.STUDENT
+    )
+    # Student has NO enrollment
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"last_second": 50, "is_completed": False},
+            headers=headers,
+        )
+        assert res.status_code == 403
+        assert "enrollment required" in res.json()["detail"].lower()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 17. Batch Reorder Modules Validation
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_batch_reorder_modules_validation(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "reorder-val-course"
+    )
+    admin, token = await _create_test_user(
+        db_session, "adminreorder@test.com", RoleEnum.ADMIN
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Foreign / Non-existent module ID in reorder list -> 400
+        res_foreign = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/modules/reorder",
+            json={"ordered_ids": [module.id, "non-existent-module-id"]},
+            headers=headers,
+        )
+        assert res_foreign.status_code == 400
+        assert "invalid module ids" in res_foreign.json()["detail"].lower()
+
+        # 2. Duplicate module ID in reorder list -> 400
+        res_dup = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/modules/reorder",
+            json={"ordered_ids": [module.id, module.id]},
+            headers=headers,
+        )
+        assert res_dup.status_code == 400
+        assert "duplicate" in res_dup.json()["detail"].lower()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 18. Batch Reorder Lessons Validation
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_batch_reorder_lessons_validation(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "reorder-les-course"
+    )
+    admin, token = await _create_test_user(
+        db_session, "adminlesreorder@test.com", RoleEnum.ADMIN
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Foreign lesson ID in module reorder list -> 400
+        res_foreign = await client.patch(
+            f"/api/v1/lms/admin/modules/{module.id}/lessons/reorder",
+            json={"ordered_ids": [l1.id, "fake-lesson-id"]},
+            headers=headers,
+        )
+        assert res_foreign.status_code == 400
+        assert "invalid lesson ids" in res_foreign.json()["detail"].lower()
+
+        # 2. Duplicate lesson ID -> 400
+        res_dup = await client.patch(
+            f"/api/v1/lms/admin/modules/{module.id}/lessons/reorder",
+            json={"ordered_ids": [l1.id, l1.id]},
+            headers=headers,
+        )
+        assert res_dup.status_code == 400
+        assert "duplicate" in res_dup.json()["detail"].lower()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 19. Video Ticket Expiry Window Verification (30 Minutes / 1800s)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_video_ticket_expiry_30_minutes(db_session: AsyncSession):
+    import time
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "ticket-expiry-course"
+    )
+    student, token = await _create_test_user(
+        db_session, "ticketexp@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        res = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        assert res.status_code == 200
+        data = res.json()
+        now = int(time.time())
+        # Expected expiry: approximately now + 1800 seconds (allow 10s test execution delta)
+        assert abs((data["expires_at"] - now) - 1800) < 10
+
