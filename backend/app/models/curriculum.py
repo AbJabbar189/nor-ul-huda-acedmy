@@ -196,6 +196,25 @@ class LessonProgress(Base, TimestampMixin):
         default=0,
         nullable=False,
     )
+    # Stage 6.1: Heartbeat tracking and session isolation
+    watched_seconds: Mapped[int] = mapped_column(
+        Integer,
+        server_default="0",
+        default=0,
+        nullable=False,
+    )
+    last_heartbeat_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    active_session_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        nullable=True,
+    )
+    session_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 
     __table_args__ = (
         UniqueConstraint("enrollment_id", "lesson_id", name="uq_enrollment_lesson_progress"),

@@ -14,7 +14,8 @@ Security & Gating Rules:
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -22,6 +23,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Query,
     Request,
     Response,
     status,
@@ -29,6 +31,7 @@ from fastapi import (
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -51,8 +54,18 @@ router = APIRouter(prefix="/lms/student", tags=["LMS Student"])
 # ──────────────────────────────────────────────────────────────────────────────
 
 class LessonProgressUpdate(BaseModel):
+    session_id: Optional[str] = None
     last_second: int = Field(0, ge=0)
     is_completed: bool = False
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Ensure datetime has timezone.utc tzinfo for safe offset comparison across SQLite/PostgreSQL."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -424,12 +437,13 @@ async def get_lesson_detail(
 async def get_video_playback_ticket(
     lesson_id: str,
     request: Request,
+    session_id: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
     """
-    Generate a signed, short-lived (2-hour) video playback ticket.
-    Enforces active enrollment gating before ticket generation.
+    Generate a signed, short-lived (30-minute) video playback ticket.
+    Separates video ticket refresh from playback session lifecycle.
     """
     lesson, course, enrollment = await verify_lesson_access(lesson_id, current_user, db)
 
@@ -442,6 +456,60 @@ async def get_video_playback_ticket(
     provider = get_video_provider(lesson.video_provider)
     client_ip = request.client.host if request.client else "127.0.0.1"
     user_id = current_user.id if current_user else "anonymous-preview"
+    now_utc = datetime.now(timezone.utc)
+
+    # Manage playback session lifecycle if user is enrolled
+    active_session: Optional[str] = None
+    if enrollment:
+        prog_query = (
+            select(LessonProgress)
+            .where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == lesson_id,
+            )
+            .with_for_update()
+        )
+        prog_res = await db.execute(prog_query)
+        progress = prog_res.scalar_one_or_none()
+
+        if not progress:
+            active_session = uuid.uuid4().hex
+            try:
+                async with db.begin_nested():
+                    progress = LessonProgress(
+                        enrollment_id=enrollment.id,
+                        lesson_id=lesson_id,
+                        active_session_id=active_session,
+                        session_expires_at=now_utc + timedelta(seconds=1800),
+                        last_heartbeat_at=None,
+                        last_second=0,
+                        watched_seconds=0,
+                        is_completed=False,
+                    )
+                    db.add(progress)
+                    await db.flush()
+            except IntegrityError:
+                prog_res = await db.execute(prog_query)
+                progress = prog_res.scalar_one()
+
+        if progress:
+            # Check if client passed an existing valid session for a ticket refresh
+            sess_exp = _as_utc(progress.session_expires_at)
+            if (
+                session_id
+                and progress.active_session_id == session_id
+                and sess_exp is not None
+                and now_utc <= sess_exp
+            ):
+                # Ticket refresh within active session: keep session, do NOT reset heartbeat baseline
+                active_session = session_id
+            else:
+                # New session (initial load, tab takeover, or expired session)
+                active_session = uuid.uuid4().hex
+                progress.active_session_id = active_session
+                progress.session_expires_at = now_utc + timedelta(seconds=1800)
+                progress.last_heartbeat_at = None  # NULL until first valid heartbeat arrives
+                # Note: progress.watched_seconds is preserved!
 
     ticket = provider.generate_playback_ticket(
         video_id=lesson.video_id,
@@ -456,13 +524,14 @@ async def get_video_playback_ticket(
         action="VIDEO_TICKET_GENERATED",
         resource_type="lesson",
         resource_id=lesson.id,
-        payload=f'{{"provider": "{ticket.provider}", "client_ip": "{client_ip}"}}',
+        payload=f'{{"provider": "{ticket.provider}", "client_ip": "{client_ip}", "session_id": "{active_session}"}}',
     ))
     await db.commit()
 
     return {
         "provider": ticket.provider,
         "playback_url": ticket.playback_url,
+        "session_id": active_session,
         "expires_at": ticket.expires_at,
         "manifest_type": ticket.manifest_type,
         "extra": ticket.extra,
@@ -534,7 +603,9 @@ async def update_lesson_progress(
 ):
     """
     Update student lesson playback position or mark completed.
-    Enforces lesson authorization and server-side completion validation.
+    Enforces verified lesson authorization, session isolation,
+    heartbeat accumulation (preserving both baselines on rapid pings),
+    and safe PostgreSQL/SQLite first-time row concurrency.
     """
     lesson, course, enrollment = await verify_lesson_access(lesson_id, current_user, db)
     if not enrollment:
@@ -543,55 +614,144 @@ async def update_lesson_progress(
             detail="Active student enrollment required to track lesson progress.",
         )
 
-    # Server-side validation of completion criteria
-    if body.is_completed:
-        if lesson.lesson_type in ("VIDEO", "HYBRID") and lesson.duration_seconds > 0:
-            min_required_seconds = int(0.8 * lesson.duration_seconds)
-            if body.last_second < min_required_seconds:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        f"Cannot mark video lesson complete: minimum 80% playback required "
-                        f"({min_required_seconds}s). Reported progress: {body.last_second}s."
-                    ),
-                )
+    now_utc = datetime.now(timezone.utc)
+    max_duration = lesson.duration_seconds if (lesson.duration_seconds and lesson.duration_seconds > 0) else 0
 
-    # Upsert LessonProgress
-    prog_res = await db.execute(
-        select(LessonProgress).where(
+    # 1. Retrieve or create progress row with row-level lock (PostgreSQL / SQLite safe)
+    prog_query = (
+        select(LessonProgress)
+        .where(
             LessonProgress.enrollment_id == enrollment.id,
             LessonProgress.lesson_id == lesson_id,
         )
+        .with_for_update()
     )
+    prog_res = await db.execute(prog_query)
     progress = prog_res.scalar_one_or_none()
 
-    effective_last_second = (
-        min(body.last_second, lesson.duration_seconds)
-        if lesson.duration_seconds > 0
-        else body.last_second
-    )
-
-    now_utc = datetime.now(timezone.utc)
     if not progress:
-        progress = LessonProgress(
-            enrollment_id=enrollment.id,
-            lesson_id=lesson_id,
-            last_second=effective_last_second,
-            is_completed=body.is_completed,
-            completed_at=now_utc if body.is_completed else None,
-        )
-        db.add(progress)
+        try:
+            async with db.begin_nested():  # Emits SAVEPOINT in PostgreSQL
+                progress = LessonProgress(
+                    enrollment_id=enrollment.id,
+                    lesson_id=lesson_id,
+                    active_session_id=body.session_id,
+                    session_expires_at=now_utc + timedelta(seconds=1800),
+                    last_heartbeat_at=None,
+                    last_second=0,
+                    watched_seconds=0,
+                    is_completed=False,
+                )
+                db.add(progress)
+                await db.flush()
+        except IntegrityError:
+            prog_res = await db.execute(prog_query)
+            progress = prog_res.scalar_one()
+
+    # 2. Session verification & Heartbeat accumulation for VIDEO / HYBRID lessons
+    if lesson.lesson_type in ("VIDEO", "HYBRID"):
+        if not body.session_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="session_id is required for video lesson progress tracking.",
+            )
+
+        # Enforce single-active-session per student & lesson
+        if progress.active_session_id != body.session_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Playback session terminated because playback was initiated in another tab or device.",
+            )
+
+        # Check session expiry
+        sess_exp = _as_utc(progress.session_expires_at)
+        if sess_exp is None or now_utc > sess_exp:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Playback session expired. Please refresh the player.",
+            )
+
+        # Process heartbeat
+        clamped_pos = min(body.last_second, max_duration) if max_duration > 0 else body.last_second
+
+        last_hb = _as_utc(progress.last_heartbeat_at)
+        if last_hb is None:
+            # First valid heartbeat establishes initial timestamp & position (zero credit)
+            progress.last_heartbeat_at = now_utc
+            progress.last_second = clamped_pos
+            progress.session_expires_at = now_utc + timedelta(seconds=1800)
+        else:
+            delta_t = (now_utc - last_hb).total_seconds()
+            delta_pos = clamped_pos - progress.last_second
+
+            if delta_t < 10.0:
+                # Case 1: Rapid ping (< 10s)
+                # CRITICAL: PRESERVE BOTH BASELINES!
+                # Do NOT update last_heartbeat_at. Do NOT update last_second. Zero credit.
+                pass
+            elif delta_t > 45.0:
+                # Case 2: Expired interval (> 45s) — pause, tab sleep, or disconnect
+                progress.last_heartbeat_at = now_utc
+                progress.last_second = clamped_pos
+                progress.session_expires_at = now_utc + timedelta(seconds=1800)
+            elif delta_pos <= 0:
+                # Case 3: Rewind or zero displacement
+                progress.last_heartbeat_at = now_utc
+                progress.last_second = clamped_pos
+                progress.session_expires_at = now_utc + timedelta(seconds=1800)
+            elif delta_pos > delta_t * 1.5:
+                # Case 4: Forward scrub jump (> 1.5x speed limit)
+                progress.last_heartbeat_at = now_utc
+                progress.last_second = clamped_pos
+                progress.session_expires_at = now_utc + timedelta(seconds=1800)
+            else:
+                # Case 5: Valid playback window (10s <= delta_t <= 45s and 0 < delta_pos <= delta_t * 1.5)
+                credited_seconds = min(delta_pos, delta_t * 1.5)
+                if max_duration > 0:
+                    progress.watched_seconds = min(
+                        progress.watched_seconds + int(credited_seconds),
+                        max_duration,
+                    )
+                else:
+                    progress.watched_seconds = progress.watched_seconds + int(credited_seconds)
+
+                progress.last_second = clamped_pos
+                progress.last_heartbeat_at = now_utc
+                progress.session_expires_at = now_utc + timedelta(seconds=1800)
     else:
-        progress.last_second = max(progress.last_second, effective_last_second)
-        if body.is_completed and not progress.is_completed:
-            progress.is_completed = True
-            progress.completed_at = now_utc
+        # Non-video lessons (TEXT, RESOURCE_ONLY)
+        progress.last_second = body.last_second
+
+    # 3. Server-side completion validation
+    if body.is_completed and not progress.is_completed:
+        if lesson.lesson_type in ("VIDEO", "HYBRID"):
+            if max_duration <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot mark video lesson complete: lesson duration has not been configured by the course instructor.",
+                )
+
+            min_required = int(0.8 * max_duration)
+            if progress.watched_seconds < min_required or progress.last_second < min_required:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Cannot mark video lesson complete: minimum 80% watch time required ({min_required}s). "
+                        f"Reported watch time: {progress.watched_seconds}s, position: {progress.last_second}s."
+                    ),
+                )
+
+        # Mark completed (immutable completed_at)
+        progress.is_completed = True
+        progress.completed_at = now_utc
 
     await db.commit()
     return {
         "lesson_id": lesson_id,
         "is_completed": progress.is_completed,
         "last_second": progress.last_second,
+        "watched_seconds": progress.watched_seconds,
+        "active_session_id": progress.active_session_id,
     }
 
 

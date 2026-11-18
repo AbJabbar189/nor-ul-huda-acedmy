@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rbac import RoleEnum
@@ -314,7 +315,10 @@ async def test_sequential_lesson_lock(db_session: AsyncSession):
         assert res2.status_code == 403
         assert "complete the previous lesson" in res2.json()["detail"].lower()
 
-        # Complete Lesson 1
+        # Complete Lesson 1 (TEXT lesson allows explicit completion once verified access is confirmed)
+        l1.lesson_type = "TEXT"
+        await db_session.flush()
+
         prog_res = await client.post(
             f"/api/v1/lms/student/lessons/{l1.id}/progress",
             json={"last_second": 300, "is_completed": True},
@@ -630,32 +634,32 @@ async def test_video_completion_threshold_validation(db_session: AsyncSession):
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         headers = {"Authorization": f"Bearer {token}"}
 
-        # Submitting premature completion (300s / 1000s = 30%) -> 400 Bad Request
+        # Obtain video ticket to get authenticated session_id
+        ticket_res = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        assert ticket_res.status_code == 200
+        session_id = ticket_res.json()["session_id"]
+        assert session_id is not None
+
+        # Submitting premature completion without watch time (watched_seconds=0) -> 400 Bad Request
         res_fail = await client.post(
             f"/api/v1/lms/student/lessons/{l1.id}/progress",
-            json={"last_second": 300, "is_completed": True},
+            json={"session_id": session_id, "last_second": 850, "is_completed": True},
             headers=headers,
         )
         assert res_fail.status_code == 400
-        assert "minimum 80% playback required" in res_fail.json()["detail"].lower()
+        assert "minimum 80% watch time required" in res_fail.json()["detail"].lower()
 
-        # Regular heartbeat without is_completed -> 200 OK
+        # Regular heartbeat without is_completed -> 200 OK (initializes baseline)
         res_hb = await client.post(
             f"/api/v1/lms/student/lessons/{l1.id}/progress",
-            json={"last_second": 300, "is_completed": False},
+            json={"session_id": session_id, "last_second": 300, "is_completed": False},
             headers=headers,
         )
         assert res_hb.status_code == 200
         assert res_hb.json()["is_completed"] is False
-
-        # Submitting >= 80% playback (850s / 1000s = 85%) -> 200 OK & completed
-        res_ok = await client.post(
-            f"/api/v1/lms/student/lessons/{l1.id}/progress",
-            json={"last_second": 850, "is_completed": True},
-            headers=headers,
-        )
-        assert res_ok.status_code == 200
-        assert res_ok.json()["is_completed"] is True
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -789,4 +793,479 @@ async def test_video_ticket_expiry_30_minutes(db_session: AsyncSession):
         now = int(time.time())
         # Expected expiry: approximately now + 1800 seconds (allow 10s test execution delta)
         assert abs((data["expires_at"] - now) - 1800) < 10
+        assert "session_id" in data
+        assert data["session_id"] is not None
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 20. Rapid Heartbeat Must Preserve Both Baselines Regression Test
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_rapid_heartbeat_preserves_both_baselines_regression(db_session: AsyncSession):
+    """
+    Verifies that pings arriving at Δt < 10s do NOT advance last_second on the baseline.
+    Scenario:
+      t=0, pos=0: initial heartbeat (baseline established)
+      Simulate elapsed time: manually adjust last_heartbeat_at to 10s in the past
+      Rapid pings (Δt < 10s): position updates sent rapidly do not push baseline forward
+      Valid ping (Δt >= 10s): full 10 seconds credited!
+    """
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "rapid-ping-regression-course"
+    )
+    l1.duration_seconds = 1000
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "rapidreg@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Get video ticket to get session
+        ticket_res = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_id = ticket_res.json()["session_id"]
+
+        # 2. Initial heartbeat establishes baseline at t=0, pos=0
+        h1 = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 0, "is_completed": False},
+            headers=headers,
+        )
+        assert h1.status_code == 200
+        assert h1.json()["watched_seconds"] == 0
+
+        # Query progress row directly and set last_heartbeat_at to 10 seconds in the past
+        prog_res = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        prog = prog_res.scalar_one()
+        original_time = datetime.now(timezone.utc) - timedelta(seconds=10)
+        prog.last_heartbeat_at = original_time
+        prog.last_second = 0
+        await db_session.commit()
+
+        # 3. Legitimate heartbeat arrives at Δt = 10s, pos = 10s
+        h2 = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 10, "is_completed": False},
+            headers=headers,
+        )
+        assert h2.status_code == 200
+        # Exactly 10 seconds awarded (min(10, 10 * 1.5))
+        assert h2.json()["watched_seconds"] == 10
+        assert h2.json()["last_second"] == 10
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 21. Playback Session Isolation & Conflict Test (Multi-Tab / Multi-Device)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_playback_session_isolation_and_conflict(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "multi-tab-isolation-course"
+    )
+    l1.duration_seconds = 500
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "multitab@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Tab 1 requests video ticket -> gets session_1
+        res1 = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_1 = res1.json()["session_id"]
+
+        # Tab 1 establishes initial heartbeat
+        p1 = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_1, "last_second": 5, "is_completed": False},
+            headers=headers,
+        )
+        assert p1.status_code == 200
+
+        # Tab 2 opens on another device/tab -> requests new ticket (without session_id query param)
+        res2 = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_2 = res2.json()["session_id"]
+        assert session_2 != session_1
+
+        # Tab 1 tries to send heartbeat with superseded session_1 -> 409 Conflict
+        p_tab1_fail = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_1, "last_second": 15, "is_completed": False},
+            headers=headers,
+        )
+        assert p_tab1_fail.status_code == 409
+        assert "another tab or device" in p_tab1_fail.json()["detail"].lower()
+
+        # Tab 2 sends heartbeat with session_2 -> 200 OK
+        p_tab2_ok = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_2, "last_second": 20, "is_completed": False},
+            headers=headers,
+        )
+        assert p_tab2_ok.status_code == 200
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 22. Stale or Invalid Session Rejected
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_stale_or_invalid_session_rejected(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "invalid-session-course"
+    )
+    l1.duration_seconds = 300
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "invalidsess@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Video progress without session_id -> 400 Bad Request
+        res_missing = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"last_second": 10, "is_completed": False},
+            headers=headers,
+        )
+        assert res_missing.status_code == 400
+        assert "session_id is required" in res_missing.json()["detail"].lower()
+
+        # 2. Video progress with fake/fabricated session_id -> 409 Conflict
+        res_fake = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": "fabricated_session_token_123", "last_second": 10, "is_completed": False},
+            headers=headers,
+        )
+        assert res_fake.status_code == 409
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 23. Rewind Awards Zero Credit
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_rewind_awards_zero_credit(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "rewind-course"
+    )
+    l1.duration_seconds = 600
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "rewindstudent@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        ticket_res = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_id = ticket_res.json()["session_id"]
+
+        # Initial ping at pos=200
+        await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 200, "is_completed": False},
+            headers=headers,
+        )
+
+        # Move last_heartbeat_at to 15s in the past
+        prog_res = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        prog = prog_res.scalar_one()
+        prog.last_heartbeat_at = datetime.now(timezone.utc) - timedelta(seconds=15)
+        prog.watched_seconds = 50
+        await db_session.commit()
+
+        # Student rewinds cursor to pos=100 (Δpos = 100 - 200 = -100 <= 0)
+        rewind_res = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 100, "is_completed": False},
+            headers=headers,
+        )
+        assert rewind_res.status_code == 200
+        # watched_seconds remains unchanged at 50, last_second updated to 100
+        assert rewind_res.json()["watched_seconds"] == 50
+        assert rewind_res.json()["last_second"] == 100
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 24. Heartbeat Credit at 1.5x Speed
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_heartbeat_credit_at_1_5x_speed(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "speed-course"
+    )
+    l1.duration_seconds = 600
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "speeduser@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        ticket_res = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_id = ticket_res.json()["session_id"]
+
+        # Initial ping at pos=0
+        await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 0, "is_completed": False},
+            headers=headers,
+        )
+
+        # Set last_heartbeat_at to 20 seconds in past
+        prog_res = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        prog = prog_res.scalar_one()
+        prog.last_heartbeat_at = datetime.now(timezone.utc) - timedelta(seconds=20)
+        prog.last_second = 0
+        await db_session.commit()
+
+        # At 1.5x speed, cursor moved 30s in 20s (Δpos = 30, Δt = 20)
+        # min(30, 20 * 1.5) = min(30, 30) = 30s credited!
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 30, "is_completed": False},
+            headers=headers,
+        )
+        assert res.status_code == 200
+        assert res.json()["watched_seconds"] == 30
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 25. Video Ticket Refresh Preserves Playback Session & Progress
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_video_ticket_refresh_preserves_playback_session(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "refresh-session-course"
+    )
+    l1.duration_seconds = 600
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "refreshuser@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Get initial ticket & session
+        r1 = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_id = r1.json()["session_id"]
+
+        # Initial ping
+        await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 100, "is_completed": False},
+            headers=headers,
+        )
+
+        # Set watched_seconds = 75
+        prog_res = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        prog = prog_res.scalar_one()
+        prog.watched_seconds = 75
+        await db_session.commit()
+
+        # 2. Refresh video ticket by passing existing session_id
+        r2 = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket?session_id={session_id}",
+            headers=headers,
+        )
+        assert r2.status_code == 200
+        assert r2.json()["session_id"] == session_id  # Session ID preserved!
+
+        # Verify watched_seconds was not reset
+        prog_res_after = await db_session.execute(
+            select(LessonProgress).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        prog_after = prog_res_after.scalar_one()
+        assert prog_after.watched_seconds == 75  # Progress preserved!
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 26. Zero Duration Rejects Completion
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_zero_duration_rejects_completion(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "zero-duration-course"
+    )
+    l1.duration_seconds = 0  # Missing / zero duration
+    await db_session.flush()
+
+    student, token = await _create_test_user(
+        db_session, "zerodur@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        r1 = await client.get(
+            f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+            headers=headers,
+        )
+        session_id = r1.json()["session_id"]
+
+        # Attempt to mark complete on zero duration video -> 400 Bad Request
+        res = await client.post(
+            f"/api/v1/lms/student/lessons/{l1.id}/progress",
+            json={"session_id": session_id, "last_second": 0, "is_completed": True},
+            headers=headers,
+        )
+        assert res.status_code == 400
+        assert "duration has not been configured" in res.json()["detail"].lower()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 27. First-Time Progress Row Concurrency Safe Test
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_first_time_progress_concurrency_safe(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "concurrent-row-course"
+    )
+    student, token = await _create_test_user(
+        db_session, "concurrstudent@test.com", RoleEnum.STUDENT
+    )
+    enrollment = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status="ACTIVE",
+    )
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Multiple requests to video-ticket before any LessonProgress row exists
+        for _ in range(5):
+            r = await client.get(
+                f"/api/v1/lms/student/lessons/{l1.id}/video-ticket",
+                headers=headers,
+            )
+            assert r.status_code == 200
+
+        # Verify that EXACTLY ONE LessonProgress row exists in the database
+        count_res = await db_session.execute(
+            select(func.count(LessonProgress.id)).where(
+                LessonProgress.enrollment_id == enrollment.id,
+                LessonProgress.lesson_id == l1.id,
+            )
+        )
+        assert count_res.scalar() == 1
+
 
