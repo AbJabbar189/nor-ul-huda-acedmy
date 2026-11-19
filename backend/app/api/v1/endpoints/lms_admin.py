@@ -516,6 +516,20 @@ async def get_course_detail(
                 "title_ar": m.title_ar,
                 "title_en": m.title_en,
                 "lesson_count": len(m.lessons),
+                "lessons": [
+                    {
+                        "id": l.id,
+                        "order_index": l.order_index,
+                        "title_ur": l.title_ur,
+                        "title_ar": l.title_ar,
+                        "title_en": l.title_en,
+                        "lesson_type": l.lesson_type,
+                        "is_published": l.is_published,
+                        "is_free_preview": l.is_free_preview,
+                        "duration_seconds": l.duration_seconds,
+                    }
+                    for l in sorted(m.lessons, key=lambda x: x.order_index)
+                ],
             }
             for m in sorted(course.modules, key=lambda x: x.order_index)
         ],

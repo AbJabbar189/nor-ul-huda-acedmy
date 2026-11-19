@@ -21,6 +21,9 @@ import {
   ShieldAlert,
   Info,
 } from "lucide-react";
+import CurriculumBuilder, {
+  ModuleSummary,
+} from "../../../../../../components/curriculum/CurriculumBuilder";
 
 interface TranslationData {
   language_code: string;
@@ -47,7 +50,7 @@ interface CourseDetail {
   category_id: string | null;
   instructor_id: string | null;
   translations: TranslationData[];
-  modules: any[];
+  modules: ModuleSummary[];
 }
 
 export default function CourseInformationEditorPage({
@@ -63,6 +66,9 @@ export default function CourseInformationEditorPage({
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // Active section tab: curriculum vs info
+  const [activeSection, setActiveSection] = useState<"curriculum" | "info">("curriculum");
 
   // Form Fields State
   const [level, setLevel] = useState<string>("Foundational");
@@ -124,6 +130,8 @@ export default function CourseInformationEditorPage({
       saveBtn: "تبدیلیاں محفوظ کریں",
       savingBtn: "محفوظ کیا جا رہا ہے...",
       saveSuccessMsg: "کورس کی معلومات اور کثیر لسانی ترتیبات کامیابی سے محفوظ ہو گئیں۔",
+      tabCurriculum: "نصاب ساز (ماڈیولز اور اسباق)",
+      tabCourseInfo: "کورس معلومات و ترتیبات",
       curriculumNoticeTitle: "نصاب و اسباق کی تعمیر (Curriculum Builder):",
       curriculumNoticeBody: "ماڈیولز، اسباق، ویڈیوز اور تدریسی مواد کی تفصیلی تدوین مرحلہ 6.4.3 میں فعال ہوگی۔ فی الوقت آپ کورس کی عمومی معلومات اور تعارف مرتب کر سکتے ہیں۔",
       publicPreview: "عوامی پیش نظارہ",
@@ -168,6 +176,8 @@ export default function CourseInformationEditorPage({
       saveBtn: "حفظ التغييرات",
       savingBtn: "جارٍ الحفظ...",
       saveSuccessMsg: "تم حفظ بيانات الدورة والترجمات بنجاح.",
+      tabCurriculum: "بناء المنهج (الوحدات والدروس)",
+      tabCourseInfo: "بيانات وإعدادات الدورة",
       curriculumNoticeTitle: "بناء المنهج والدروس (Curriculum Builder):",
       curriculumNoticeBody: "ستتاح إضافة الوحدات والدروس والمواد المرئية في المرحلة 6.4.3. يمكنك حالياً إدارة البيانات العامة.",
       publicPreview: "المعاينة العامة",
@@ -212,6 +222,8 @@ export default function CourseInformationEditorPage({
       saveBtn: "Save Changes",
       savingBtn: "Saving Changes...",
       saveSuccessMsg: "Course settings and translations successfully saved.",
+      tabCurriculum: "Curriculum & Lessons",
+      tabCourseInfo: "Course Info & Settings",
       curriculumNoticeTitle: "Curriculum & Lesson Builder:",
       curriculumNoticeBody: "Authoring modules, lessons, and multimedia belongs to Stage 6.4.3. You can manage core metadata and descriptions here.",
       publicPreview: "Public Preview",
@@ -471,31 +483,74 @@ export default function CourseInformationEditorPage({
         </div>
       )}
 
-      {/* Notice about Stage 6.4.3 Curriculum Builder */}
-      <div className="p-4 rounded-2xl bg-[#EAF2E7] border border-[#DCE6D8] text-[#0A5F42] text-xs flex items-start gap-3">
-        <Layers className="w-4 h-4 shrink-0 mt-0.5" />
-        <div>
-          <span className="font-bold">{t.curriculumNoticeTitle} </span>
-          <span>{t.curriculumNoticeBody}</span>
-        </div>
+      {/* Section Tabs: Curriculum Builder vs Course Info */}
+      <div className="flex items-center gap-2 border-b border-[#DCE6D8] pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveSection("curriculum")}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all ${
+            activeSection === "curriculum"
+              ? "bg-[#0A5F42] text-white shadow-xs"
+              : "text-[#718779] hover:text-[#1C2921] hover:bg-[#EAF2E7]"
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>{t.tabCurriculum}</span>
+          {course.modules && course.modules.length > 0 && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                activeSection === "curriculum"
+                  ? "bg-white/20 text-white"
+                  : "bg-[#EAF2E7] text-[#0A5F42]"
+              }`}
+            >
+              {course.modules.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection("info")}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all ${
+            activeSection === "info"
+              ? "bg-[#0A5F42] text-white shadow-xs"
+              : "text-[#718779] hover:text-[#1C2921] hover:bg-[#EAF2E7]"
+          }`}
+        >
+          <Info className="w-4 h-4" />
+          <span>{t.tabCourseInfo}</span>
+        </button>
       </div>
 
-      {/* Save Notifications */}
-      {saveSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
-          <span>{saveSuccess}</span>
-        </div>
-      )}
-      {saveError && (
-        <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
-          <span>{saveError}</span>
-        </div>
-      )}
+      {activeSection === "curriculum" ? (
+        <CurriculumBuilder
+          courseId={course.id}
+          modules={course.modules || []}
+          isEditable={isEditable}
+          locale={locale}
+          onRefresh={fetchCourse}
+          courseStatus={course.status}
+          courseReviewStatus={course.review_status}
+        />
+      ) : (
+        <>
+          {/* Save Notifications */}
+          {saveSuccess && (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm flex items-center gap-3">
+              <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+              <span>{saveSuccess}</span>
+            </div>
+          )}
+          {saveError && (
+            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
+              <span>{saveError}</span>
+            </div>
+          )}
 
-      {/* Main Editor Form */}
-      <form onSubmit={handleSave} className="space-y-6">
+          {/* Main Editor Form */}
+          <form onSubmit={handleSave} className="space-y-6">
         {/* Section 1: Course Settings & Pricing */}
         <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#DCE6D8] shadow-xs space-y-6">
           <div className="border-b border-[#DCE6D8] pb-4 flex items-center justify-between">
@@ -733,6 +788,8 @@ export default function CourseInformationEditorPage({
           </div>
         )}
       </form>
-    </div>
+    </>
+  )}
+</div>
   );
 }
