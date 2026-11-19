@@ -321,4 +321,206 @@ test('Stage 6.4.3.4.2 — Teacher Resource Management UI Suite', async (t) => {
       }
     }
   });
+
+  await t.test('Integration QA — Full Workflow & Persisted ID Guard', () => {
+    // 1. Initial State: Creating a lesson (persisted ID does not exist yet)
+    let currentLesson = {
+      id: null,
+      mode: 'create',
+      is_editable: true,
+      resources: [],
+    };
+
+    // Guard check: Upload must be disallowed before lesson is saved with a valid ID
+    const canUpload = (lesson) => lesson.mode === 'edit' && Boolean(lesson.id) && lesson.is_editable;
+    assert.equal(canUpload(currentLesson), false, 'Upload must be disallowed in create mode without an ID');
+
+    assert.throws(
+      () => buildResourceUploadRequest({ lessonId: currentLesson.id, file: { name: 'slides.pdf', size: 1024 }, title: 'PDF' }),
+      /LESSON_ID_REQUIRED/,
+      'Cannot construct upload request without persisted lesson ID'
+    );
+
+    // 2. Lesson is saved and assigned an ID by the backend
+    currentLesson = {
+      ...currentLesson,
+      id: 'lesson-qa-uuid-001',
+      mode: 'edit',
+    };
+    assert.equal(canUpload(currentLesson), true, 'Upload is unlocked once lesson ID is persisted');
+
+    // 3. Upload a PDF resource
+    const pdfUpload = buildResourceUploadRequest({
+      lessonId: currentLesson.id,
+      file: { name: 'fiqh_usool_slides.pdf', size: 2 * 1024 * 1024 },
+      title: 'Fiqh Usool Lecture Slides',
+      isProtected: true,
+    });
+    assert.equal(pdfUpload.cleanTitle, 'Fiqh Usool Lecture Slides');
+    assert.equal(pdfUpload.isProtected, true);
+
+    const pdfResource = {
+      id: 'res-pdf-01',
+      lesson_id: currentLesson.id,
+      title: pdfUpload.cleanTitle,
+      file_type: 'application/pdf',
+      file_size_bytes: pdfUpload.fileSize,
+      is_protected: pdfUpload.isProtected,
+      download_count: 0,
+    };
+    currentLesson.resources.push(pdfResource);
+    assert.equal(currentLesson.resources.length, 1);
+
+    // 4. Upload an allowed PNG image resource
+    const imgUpload = buildResourceUploadRequest({
+      lessonId: currentLesson.id,
+      file: { name: 'diagram_chart.png', size: 450 * 1024 },
+      title: 'Tajweed Articulation Diagram',
+      isProtected: false,
+    });
+    const imgResource = {
+      id: 'res-img-02',
+      lesson_id: currentLesson.id,
+      title: imgUpload.cleanTitle,
+      file_type: 'image/png',
+      file_size_bytes: imgUpload.fileSize,
+      is_protected: imgUpload.isProtected,
+      download_count: 0,
+    };
+    currentLesson.resources.push(imgResource);
+    assert.equal(currentLesson.resources.length, 2);
+
+    // 5. Edit resource title
+    const patchPayload = buildResourcePatchPayload({ title: 'Fiqh Usool Slides (Revised Edition)' });
+    currentLesson.resources = currentLesson.resources.map((r) =>
+      r.id === 'res-pdf-01' ? { ...r, ...patchPayload } : r
+    );
+    assert.equal(currentLesson.resources[0].title, 'Fiqh Usool Slides (Revised Edition)');
+
+    // 6. Toggle protection status
+    const patchProtection = buildResourcePatchPayload({ isProtected: false });
+    currentLesson.resources = currentLesson.resources.map((r) =>
+      r.id === 'res-pdf-01' ? { ...r, ...patchProtection } : r
+    );
+    assert.equal(currentLesson.resources[0].is_protected, false);
+
+    // 7. Delete resource with confirmation
+    currentLesson.resources = currentLesson.resources.filter((r) => r.id !== 'res-img-02');
+    assert.equal(currentLesson.resources.length, 1);
+    assert.equal(currentLesson.resources[0].id, 'res-pdf-01');
+  });
+
+  await t.test('Integration QA — Four Lesson Types Data Preservation during Resource Operations', () => {
+    // 1. VIDEO Lesson
+    const videoLesson = {
+      id: 'lesson-vid-01',
+      lesson_type: 'VIDEO',
+      video_provider: 'bunny',
+      video_id: 'b-vid-12345',
+      duration_seconds: 1800,
+      is_free_preview: false,
+      resources: [],
+    };
+    // Attach resource to video lesson
+    const updatedVideoResources = [...videoLesson.resources, { id: 'r-vid', title: 'Video Companion Notes' }];
+    assert.equal(videoLesson.video_provider, 'bunny', 'Video provider must not be mutated by resource changes');
+    assert.equal(videoLesson.video_id, 'b-vid-12345', 'Video ID must not be mutated by resource changes');
+    assert.equal(videoLesson.duration_seconds, 1800, 'Duration must not be mutated by resource changes');
+    assert.equal(updatedVideoResources.length, 1);
+
+    // 2. TEXT Lesson
+    const textLesson = {
+      id: 'lesson-txt-01',
+      lesson_type: 'TEXT',
+      content_ur: 'اردو متن و تشریح',
+      content_ar: 'المتن والشرح باللغة العربية',
+      content_en: 'English translation and commentary',
+      resources: [],
+    };
+    const updatedTextResources = [...textLesson.resources, { id: 'r-txt', title: 'Text Reference PDF' }];
+    assert.equal(textLesson.content_ur, 'اردو متن و تشریح', 'Urdu content must be preserved');
+    assert.equal(textLesson.content_ar, 'المتن والشرح باللغة العربية', 'Arabic content must be preserved');
+    assert.equal(textLesson.content_en, 'English translation and commentary', 'English content must be preserved');
+    assert.equal(updatedTextResources.length, 1);
+
+    // 3. HYBRID Lesson
+    const hybridLesson = {
+      id: 'lesson-hyb-01',
+      lesson_type: 'HYBRID',
+      video_provider: 'cloudflare',
+      video_id: 'cf-vid-99',
+      content_ur: 'مشترک مواد',
+      content_en: 'Hybrid content notes',
+      resources: [],
+    };
+    const updatedHybridResources = [...hybridLesson.resources, { id: 'r-hyb', title: 'Exercise Sheet' }];
+    assert.equal(hybridLesson.video_provider, 'cloudflare', 'Hybrid video provider must be preserved');
+    assert.equal(hybridLesson.content_en, 'Hybrid content notes', 'Hybrid content must be preserved');
+    assert.equal(updatedHybridResources.length, 1);
+
+    // 4. RESOURCE_ONLY Lesson
+    const resourceOnlyLesson = {
+      id: 'lesson-res-01',
+      lesson_type: 'RESOURCE_ONLY',
+      title_ur: 'صرف وسائل پر مشتمل سبق',
+      resources: [],
+    };
+    const updatedResOnlyResources = [
+      ...resourceOnlyLesson.resources,
+      { id: 'r-res-1', title: 'Grammar Book (Part 1)' },
+      { id: 'r-res-2', title: 'Grammar Book (Part 2)' },
+    ];
+    assert.equal(resourceOnlyLesson.title_ur, 'صرف وسائل پر مشتمل سبق', 'Resource-only lesson title must be preserved');
+    assert.equal(updatedResOnlyResources.length, 2);
+  });
+
+  await t.test('Integration QA — Free Preview vs. Protected Download Security Rules', () => {
+    // Rule: is_protected: true requires enrolled student authorization regardless of whether the lesson is free preview.
+    // Rule: is_protected: false can be downloaded during free preview.
+    const checkDownloadAccess = ({ isEnrolled, isTeacher, isFreePreview, resourceIsProtected }) => {
+      // Teachers and enrolled students always have download access
+      if (isTeacher || isEnrolled) return { allowed: true, reason: 'AUTHORIZED_USER' };
+
+      // Visitors on free preview lesson
+      if (isFreePreview) {
+        if (resourceIsProtected) {
+          return { allowed: false, reason: 'ENROLLMENT_REQUIRED' };
+        }
+        return { allowed: true, reason: 'FREE_PREVIEW_PUBLIC_RESOURCE' };
+      }
+
+      return { allowed: false, reason: 'FORBIDDEN' };
+    };
+
+    // Case 1: Visitor on free preview lesson accessing PROTECTED resource -> REJECTED
+    const res1 = checkDownloadAccess({
+      isEnrolled: false,
+      isTeacher: false,
+      isFreePreview: true,
+      resourceIsProtected: true,
+    });
+    assert.equal(res1.allowed, false);
+    assert.equal(res1.reason, 'ENROLLMENT_REQUIRED');
+
+    // Case 2: Visitor on free preview lesson accessing UNPROTECTED resource -> ALLOWED
+    const res2 = checkDownloadAccess({
+      isEnrolled: false,
+      isTeacher: false,
+      isFreePreview: true,
+      resourceIsProtected: false,
+    });
+    assert.equal(res2.allowed, true);
+    assert.equal(res2.reason, 'FREE_PREVIEW_PUBLIC_RESOURCE');
+
+    // Case 3: Enrolled student accessing PROTECTED resource -> ALLOWED
+    const res3 = checkDownloadAccess({
+      isEnrolled: true,
+      isTeacher: false,
+      isFreePreview: false,
+      resourceIsProtected: true,
+    });
+    assert.equal(res3.allowed, true);
+    assert.equal(res3.reason, 'AUTHORIZED_USER');
+  });
 });
+

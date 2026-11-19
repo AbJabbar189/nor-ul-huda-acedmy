@@ -448,8 +448,8 @@ export default function LessonResourceSection({
     }
   };
 
-  // In create mode: show notice that parent lesson must exist first
-  if (mode === "create") {
+  // In create mode or when lessonId is null: show notice that parent lesson must exist first
+  if (mode === "create" || !lessonId) {
     return (
       <div className="p-4 sm:p-5 rounded-2xl bg-[#EAF2E7] border border-[#DCE6D8] text-[#0A5F42] flex items-start gap-3">
         <Paperclip className="w-5 h-5 shrink-0 mt-0.5 text-[#0A5F42]" />
@@ -755,13 +755,23 @@ export default function LessonResourceSection({
 
       {/* Edit Resource Modal */}
       {editingResource && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-resource-modal-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isSavingEdit) {
+              setEditingResource(null);
+            }
+          }}
+        >
           <div
             className="w-full max-w-md bg-white rounded-2xl border border-[#DCE6D8] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
             dir={isRtl ? "rtl" : "ltr"}
           >
             <div className="p-4 bg-[#F6F9F5] border-b border-[#DCE6D8] flex items-center justify-between">
-              <h4 className="text-xs sm:text-sm font-bold text-[#1C2921]">
+              <h4 id="edit-resource-modal-title" className="text-xs sm:text-sm font-bold text-[#1C2921]">
                 {t.editModalTitle}
               </h4>
               <button
@@ -851,7 +861,17 @@ export default function LessonResourceSection({
 
       {/* Delete Resource Confirmation Dialog */}
       {deletingResource && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-resource-modal-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isDeleting) {
+              setDeletingResource(null);
+            }
+          }}
+        >
           <div
             className="w-full max-w-md bg-white rounded-2xl border border-red-200 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-5 space-y-4"
             dir={isRtl ? "rtl" : "ltr"}
@@ -861,7 +881,7 @@ export default function LessonResourceSection({
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-sm font-bold text-[#1C2921]">
+                <h4 id="delete-resource-modal-title" className="text-sm font-bold text-[#1C2921]">
                   {t.deleteConfirmTitle}
                 </h4>
                 <p className="text-xs text-[#4A5E52] leading-relaxed">
