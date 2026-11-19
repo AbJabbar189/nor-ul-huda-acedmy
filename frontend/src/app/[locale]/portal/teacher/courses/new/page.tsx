@@ -69,6 +69,10 @@ export default function CreateCoursePage({
       submitButton: "کورس مسودہ تشکیل دیں اور جاری رکھیں",
       submitting: "کورس مسودہ محفوظ کیا جا رہا ہے...",
       noticeBox: "کورس ابتدائی طور پر 'مسودہ' (Draft) حالت میں بنے گا جس پر آپ نصاب و اسباق شامل کر سکیں گے۔ انتظامی منظوری کے بعد ہی کورس طلبہ کے لیے شائع کیا جا سکے گا۔",
+      slugRequired: "کورس سلیگ درج کرنا لازمی ہے۔",
+      durationMinError: "کورس کی مدت کم از کم 1 ہفتہ ہونی چاہیے۔",
+      networkError: "نیٹ ورک کنکشن میں خرابی۔ براہ کرم دوبارہ کوشش فرمائیں۔",
+      createError: "کورس مسودہ تشکیل دینے میں ناکامی۔",
     },
     ar: {
       backToDashboard: "العودة إلى لوحة المدرس",
@@ -98,6 +102,10 @@ export default function CreateCoursePage({
       submitButton: "إنشاء مسودة الدورة والمتابعة",
       submitting: "جارٍ إنشاء مسودة الدورة...",
       noticeBox: "سيتم إنشاء الدورة بحالة 'مسودة' (Draft) لتتمكن من إضافة المنهج والدروس. لا يتم النشر للطلاب إلا بعد المراجعة والاعتماد الأكاديمي.",
+      slugRequired: "معرف الرابط (Slug) مطلوب.",
+      durationMinError: "يجب أن تكون مدة الدورة أسبوعاً واحداً على الأقل.",
+      networkError: "خطأ في اتصال الشبكة. يرجى المحاولة مرة أخرى.",
+      createError: "فشل إنشاء مسودة الدورة.",
     },
     en: {
       backToDashboard: "Back to Teacher Portal",
@@ -127,6 +135,10 @@ export default function CreateCoursePage({
       submitButton: "Create Course Draft & Continue",
       submitting: "Creating Course Draft...",
       noticeBox: "The course will be created in 'Draft' status so you can author modules and lessons. It requires academic review approval before publication.",
+      slugRequired: "Course slug is required.",
+      durationMinError: "Duration must be at least 1 week.",
+      networkError: "Network connection error. Please try again.",
+      createError: "Failed to create course.",
     },
   }[locale];
 
@@ -168,7 +180,7 @@ export default function CreateCoursePage({
 
     const cleanSlug = slug.trim().toLowerCase();
     if (!cleanSlug) {
-      setError(locale === "ur" ? "کورس سلیگ درج کرنا لازمی ہے۔" : "Course slug is required.");
+      setError(t.slugRequired);
       return;
     }
 
@@ -179,7 +191,7 @@ export default function CreateCoursePage({
 
     const durationInt = parseInt(durationWeeks, 10);
     if (durationWeeks && (isNaN(durationInt) || durationInt < 1)) {
-      setError(locale === "ur" ? "کورس کی مدت کم از کم 1 ہفتہ ہونی چاہیے۔" : "Duration must be at least 1 week.");
+      setError(t.durationMinError);
       return;
     }
 
@@ -254,9 +266,9 @@ export default function CreateCoursePage({
       router.push(`/${locale}/portal/teacher/courses/${courseId}`);
     } catch (err: any) {
       if (err instanceof ApiError) {
-        setError(err.message || "Failed to create course.");
+        setError(err.message || t.createError);
       } else {
-        setError("Network error. Please try again.");
+        setError(t.networkError);
       }
       setIsSubmitting(false);
     }

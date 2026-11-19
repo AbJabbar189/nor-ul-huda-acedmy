@@ -56,23 +56,6 @@ export default function TeacherDashboardPage({
 
   const isRtl = locale === "ur" || locale === "ar";
 
-  const loadAssignedCourses = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await apiFetch<AssignedCourse[]>("/api/v1/lms/admin/assigned-courses");
-      setCourses(data);
-    } catch (err: any) {
-      setError(err?.message || "Failed to load assigned courses.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAssignedCourses();
-  }, [loadAssignedCourses]);
-
   const t = {
     ur: {
       welcome: "محترم استاذ",
@@ -104,6 +87,8 @@ export default function TeacherDashboardPage({
       levelFoundational: "بنیادی",
       levelIntermediate: "متوسط",
       levelAdvanced: "اعلیٰ",
+      loading: "تدریسی کورسز لوڈ ہو رہے ہیں...",
+      loadError: "تدریسی کورسز کی تفصیلات حاصل کرنے میں دشواری پیش آئی۔",
     },
     ar: {
       welcome: "أستاذنا الفاضل",
@@ -135,6 +120,8 @@ export default function TeacherDashboardPage({
       levelFoundational: "تأسيسي",
       levelIntermediate: "متوسط",
       levelAdvanced: "متقدم",
+      loading: "جارٍ تحميل الدورات الأكاديمية...",
+      loadError: "تعذر استرداد بيانات الدورات الأكاديمية.",
     },
     en: {
       welcome: "Respected Faculty Member",
@@ -166,8 +153,28 @@ export default function TeacherDashboardPage({
       levelFoundational: "Foundational",
       levelIntermediate: "Intermediate",
       levelAdvanced: "Advanced",
+      loading: "Loading faculty courses...",
+      loadError: "Failed to load assigned courses.",
     },
   }[locale];
+
+  const loadAssignedCourses = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await apiFetch<AssignedCourse[]>("/api/v1/lms/admin/assigned-courses");
+      setCourses(data);
+    } catch (err: any) {
+      setError(err?.message || t.loadError);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [t.loadError]);
+
+  useEffect(() => {
+    loadAssignedCourses();
+  }, [loadAssignedCourses]);
+
 
   // Aggregated metrics
   const totalCourses = courses.length;
@@ -329,7 +336,7 @@ export default function TeacherDashboardPage({
         {isLoading ? (
           <div className="p-12 rounded-2xl bg-white border border-[#DCE6D8] flex flex-col items-center justify-center space-y-3">
             <Loader2 className="w-8 h-8 text-[#0A5F42] animate-spin" />
-            <p className="text-xs text-[#4A5E52]">Loading faculty courses...</p>
+            <p className="text-xs text-[#4A5E52]">{t.loading}</p>
           </div>
         ) : error ? (
           <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center justify-between gap-4">

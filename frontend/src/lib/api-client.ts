@@ -1,5 +1,3 @@
-import { siteConfig } from "./config";
-
 export class ApiError extends Error {
   status: number;
   detail: any;
@@ -31,9 +29,10 @@ export async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const url = endpoint.startsWith("http")
     ? endpoint
-    : `${siteConfig.apiBaseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+    : `${baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
 
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});

@@ -127,6 +127,13 @@ export default function CourseInformationEditorPage({
       curriculumNoticeTitle: "نصاب و اسباق کی تعمیر (Curriculum Builder):",
       curriculumNoticeBody: "ماڈیولز، اسباق، ویڈیوز اور تدریسی مواد کی تفصیلی تدوین مرحلہ 6.4.3 میں فعال ہوگی۔ فی الوقت آپ کورس کی عمومی معلومات اور تعارف مرتب کر سکتے ہیں۔",
       publicPreview: "عوامی پیش نظارہ",
+      loading: "کورس کی معلومات لوڈ ہو رہی ہیں...",
+      fetchErrorDefault: "کورس کی تفصیلات حاصل نہ ہو سکیں یا رسائی کی اجازت نہیں ہے۔",
+      networkError: "نیٹ ورک کنکشن میں خرابی۔ براہ کرم دوبارہ کوشش فرمائیں۔",
+      saveErrorDefault: "کورس کی تبدیلیاں محفوظ کرنے میں ناکامی۔",
+      statusPrefix: "حیثیت:",
+      reviewPrefix: "جائزہ:",
+      idPrefix: "شناختی نمبر:",
     },
     ar: {
       backToDashboard: "العودة إلى لوحة المدرس",
@@ -164,6 +171,13 @@ export default function CourseInformationEditorPage({
       curriculumNoticeTitle: "بناء المنهج والدروس (Curriculum Builder):",
       curriculumNoticeBody: "ستتاح إضافة الوحدات والدروس والمواد المرئية في المرحلة 6.4.3. يمكنك حالياً إدارة البيانات العامة.",
       publicPreview: "المعاينة العامة",
+      loading: "جارٍ تحميل بيانات الدورة...",
+      fetchErrorDefault: "تعذر تحميل بيانات الدورة أو تم رفض الوصول.",
+      networkError: "خطأ في اتصال الشبكة. يرجى المحاولة مرة أخرى.",
+      saveErrorDefault: "فشل حفظ تغييرات الدورة.",
+      statusPrefix: "الحالة:",
+      reviewPrefix: "المراجعة:",
+      idPrefix: "المعرّف:",
     },
     en: {
       backToDashboard: "Back to Teacher Portal",
@@ -201,6 +215,13 @@ export default function CourseInformationEditorPage({
       curriculumNoticeTitle: "Curriculum & Lesson Builder:",
       curriculumNoticeBody: "Authoring modules, lessons, and multimedia belongs to Stage 6.4.3. You can manage core metadata and descriptions here.",
       publicPreview: "Public Preview",
+      loading: "Loading course information...",
+      fetchErrorDefault: "Course not found or access denied.",
+      networkError: "Network connection error. Please try again.",
+      saveErrorDefault: "Failed to save course changes.",
+      statusPrefix: "Status:",
+      reviewPrefix: "Review:",
+      idPrefix: "ID:",
     },
   }[locale];
 
@@ -241,11 +262,11 @@ export default function CourseInformationEditorPage({
       }
       setTranslations(trState);
     } catch (err: any) {
-      setFetchError(err?.message || "Failed to load course details.");
+      setFetchError(err?.message || t.fetchErrorDefault);
     } finally {
       setIsLoading(false);
     }
-  }, [courseId]);
+  }, [courseId, t.fetchErrorDefault]);
 
   useEffect(() => {
     fetchCourse();
@@ -327,9 +348,9 @@ export default function CourseInformationEditorPage({
       await fetchCourse();
     } catch (err: any) {
       if (err instanceof ApiError) {
-        setSaveError(err.message || "Failed to save course changes.");
+        setSaveError(err.message || t.saveErrorDefault);
       } else {
-        setSaveError("Network error. Please try again.");
+        setSaveError(t.networkError);
       }
     } finally {
       setIsSaving(false);
@@ -340,7 +361,7 @@ export default function CourseInformationEditorPage({
     return (
       <div className="p-16 rounded-3xl bg-white border border-[#DCE6D8] flex flex-col items-center justify-center space-y-3">
         <Loader2 className="w-8 h-8 text-[#0A5F42] animate-spin" />
-        <p className="text-xs text-[#4A5E52]">Loading course information...</p>
+        <p className="text-xs text-[#4A5E52]">{t.loading}</p>
       </div>
     );
   }
@@ -357,7 +378,7 @@ export default function CourseInformationEditorPage({
         </Link>
         <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 shrink-0" />
-          <span>{fetchError || "Course not found or access denied."}</span>
+          <span>{fetchError || t.fetchErrorDefault}</span>
         </div>
       </div>
     );
@@ -427,7 +448,7 @@ export default function CourseInformationEditorPage({
                 : t.lockedGeneralMsg}
             </div>
             <p className="text-[11px] text-amber-800">
-              Status: <span className="font-semibold">{course.status}</span> | Review:{" "}
+              {t.statusPrefix} <span className="font-semibold">{course.status}</span> | {t.reviewPrefix}{" "}
               <span className="font-semibold">{course.review_status}</span>
             </p>
           </div>
@@ -482,7 +503,7 @@ export default function CourseInformationEditorPage({
               {t.sectionMetadata}
             </h2>
             <span className="text-xs text-[#718779] font-mono" dir="ltr">
-              ID: {course.id.slice(0, 8)}...
+              {t.idPrefix} {course.id.slice(0, 8)}...
             </span>
           </div>
 
