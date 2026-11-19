@@ -23,6 +23,7 @@ import {
   HelpCircle,
   X,
 } from "lucide-react";
+import LessonEditorModal from "./LessonEditorModal";
 
 export interface LessonSummary {
   id: string;
@@ -95,6 +96,19 @@ export default function CurriculumBuilder({
     childCount?: number;
   } | null>(null);
 
+  // Lesson Editor state
+  const [lessonEditorState, setLessonEditorState] = useState<{
+    isOpen: boolean;
+    mode: "create" | "edit";
+    moduleId: string;
+    lessonId?: string | null;
+  }>({
+    isOpen: false,
+    mode: "create",
+    moduleId: "",
+    lessonId: null,
+  });
+
   // Sync with prop changes when not in the middle of reordering
   useEffect(() => {
     if (!isReordering) {
@@ -127,7 +141,7 @@ export default function CurriculumBuilder({
       emptyCurriculumTitle: "اس کورس میں ابھی کوئی ماڈیول موجود نہیں ہے۔",
       emptyCurriculumDesc: "طلبہ کو منظم نصاب فراہم کرنے کے لیے 'نیا ماڈیول شامل کریں' کے بٹن پر کلک کریں۔",
       emptyLessonsTitle: "اس ماڈیول میں فی الوقت کوئی سبق شامل نہیں ہے۔",
-      emptyLessonsDesc: "سبق کی تخلیق اور مفصل ایڈیٹر مرحلہ 6.4.3.3 میں فعال ہو جائے گا۔",
+      emptyLessonsDesc: "'نیا سبق شامل کریں' کا بٹن دبا کر اس ماڈیول میں پہلا سبق شامل کریں۔",
       lessonTypeVideo: "ویڈیو لیکچر",
       lessonTypeText: "مطالعہ و متن",
       lessonTypeHybrid: "مشترکہ (ویڈیو + متن)",
@@ -156,6 +170,10 @@ export default function CurriculumBuilder({
       moduleUpdateSuccess: "ماڈیول کے عنوانات کامیابی سے تبدیل ہو گئے۔",
       moduleDeleteSuccess: "ماڈیول کامیابی سے حذف کر دیا گیا۔",
       lessonDeleteSuccess: "سبق کامیابی سے حذف کر دیا گیا۔",
+      addLessonBtn: "نیا سبق شامل کریں",
+      editLessonBtn: "سبق میں ترمیم",
+      lessonCreatedSuccess: "نیا سبق کامیابی سے شامل ہو گیا۔",
+      lessonUpdatedSuccess: "سبق کی ترتیبات کامیابی سے محفوظ ہو گئیں۔",
       validationTitleRequired: "کم از کم ایک زبان میں ماڈیول کا عنوان درج کرنا لازمی ہے۔",
     },
     ar: {
@@ -166,6 +184,8 @@ export default function CurriculumBuilder({
       editModuleBtn: "تعديل",
       deleteModuleBtn: "حذف",
       deleteLessonBtn: "حذف الدرس",
+      addLessonBtn: "إضافة درس",
+      editLessonBtn: "تعديل الدرس",
       moveUp: "تحريك للأعلى",
       moveDown: "تحريك للأسفل",
       dragHandleTooltip: "اسحب لإعادة الترتيب",
@@ -174,7 +194,7 @@ export default function CurriculumBuilder({
       emptyCurriculumTitle: "لا توجد وحدات دراسية في هذه الدورة بعد.",
       emptyCurriculumDesc: "انقر على زر 'إضافة وحدة جديدة' للبدء في بناء المنهج الدراسي.",
       emptyLessonsTitle: "لا توجد دروس في هذه الوحدة حالياً.",
-      emptyLessonsDesc: "محرر إنشاء الدروس وتفاصيلها سيتوفر في المرحلة 6.4.3.3.",
+      emptyLessonsDesc: "انقر على زر 'إضافة درس' لإضافة أول درس في هذه الوحدة.",
       lessonTypeVideo: "درس مرئي",
       lessonTypeText: "قراءة ومطالعة",
       lessonTypeHybrid: "مدمج (فيديو + قراءة)",
@@ -203,6 +223,8 @@ export default function CurriculumBuilder({
       moduleUpdateSuccess: "تم تحديث الوحدة بنجاح.",
       moduleDeleteSuccess: "تم حذف الوحدة بنجاح.",
       lessonDeleteSuccess: "تم حذف الدرس بنجاح.",
+      lessonCreatedSuccess: "تمت إضافة الدرس الجديد بنجاح.",
+      lessonUpdatedSuccess: "تم حفظ تعديلات الدرس بنجاح.",
       validationTitleRequired: "يجب إدخال عنوان الوحدة بلغة واحدة على الأقل.",
     },
     en: {
@@ -213,6 +235,8 @@ export default function CurriculumBuilder({
       editModuleBtn: "Edit",
       deleteModuleBtn: "Delete",
       deleteLessonBtn: "Delete Lesson",
+      addLessonBtn: "Add Lesson",
+      editLessonBtn: "Edit Lesson",
       moveUp: "Move Up",
       moveDown: "Move Down",
       dragHandleTooltip: "Drag to reorder",
@@ -221,7 +245,7 @@ export default function CurriculumBuilder({
       emptyCurriculumTitle: "No modules in this course yet.",
       emptyCurriculumDesc: "Click 'Add Module' to begin structuring your curriculum.",
       emptyLessonsTitle: "No lessons in this module yet.",
-      emptyLessonsDesc: "Lesson creation and editor will be available in Stage 6.4.3.3.",
+      emptyLessonsDesc: "Click 'Add Lesson' to create your first lesson in this module.",
       lessonTypeVideo: "Video",
       lessonTypeText: "Reading",
       lessonTypeHybrid: "Hybrid",
@@ -250,6 +274,8 @@ export default function CurriculumBuilder({
       moduleUpdateSuccess: "Module updated successfully.",
       moduleDeleteSuccess: "Module deleted successfully.",
       lessonDeleteSuccess: "Lesson deleted successfully.",
+      lessonCreatedSuccess: "New lesson successfully created.",
+      lessonUpdatedSuccess: "Lesson updated successfully.",
       validationTitleRequired: "Please provide a module title in at least one language.",
     },
   }[locale];
@@ -725,6 +751,21 @@ export default function CurriculumBuilder({
                     <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                       <button
                         type="button"
+                        onClick={() =>
+                          setLessonEditorState({
+                            isOpen: true,
+                            mode: "create",
+                            moduleId: module.id,
+                            lessonId: null,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0A5F42] hover:bg-[#074631] text-white text-xs font-bold transition-colors shadow-xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t.addLessonBtn}</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openEditModuleModal(module)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE6D8] bg-white text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
                       >
@@ -753,13 +794,32 @@ export default function CurriculumBuilder({
                 {/* Lessons Container */}
                 <div className="p-4 sm:p-5 space-y-3">
                   {lessons.length === 0 ? (
-                    <div className="p-6 rounded-2xl border border-dashed border-[#DCE6D8] bg-[#FDFEFD] text-center space-y-1.5">
+                    <div className="p-6 rounded-2xl border border-dashed border-[#DCE6D8] bg-[#FDFEFD] text-center space-y-2">
                       <p className="text-xs font-bold text-[#4A5E52]">
                         {t.emptyLessonsTitle}
                       </p>
                       <p className="text-[11px] text-[#718779]">
                         {t.emptyLessonsDesc}
                       </p>
+                      {isEditable && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLessonEditorState({
+                                isOpen: true,
+                                mode: "create",
+                                moduleId: module.id,
+                                lessonId: null,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0A5F42] hover:bg-[#074631] text-white text-xs font-bold transition-colors shadow-xs"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>{t.addLessonBtn}</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -843,7 +903,21 @@ export default function CurriculumBuilder({
                               </span>
 
                               <div className="min-w-0">
-                                <h4 className="text-xs sm:text-sm font-semibold text-[#1C2921] truncate">
+                                <h4
+                                  onClick={() => {
+                                    if (isEditable) {
+                                      setLessonEditorState({
+                                        isOpen: true,
+                                        mode: "edit",
+                                        moduleId: module.id,
+                                        lessonId: lesson.id,
+                                      });
+                                    }
+                                  }}
+                                  className={`text-xs sm:text-sm font-semibold text-[#1C2921] truncate ${
+                                    isEditable ? "cursor-pointer hover:text-[#0A5F42] hover:underline" : ""
+                                  }`}
+                                >
                                   {getLocalizedTitle(lesson)}
                                 </h4>
                                 <div className="flex items-center gap-2 text-[10px] text-[#718779] mt-0.5">
@@ -914,6 +988,25 @@ export default function CurriculumBuilder({
                                   ? t.badgePublished
                                   : t.badgeDraft}
                               </span>
+
+                              {/* Edit Lesson Button */}
+                              {isEditable && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLessonEditorState({
+                                      isOpen: true,
+                                      mode: "edit",
+                                      moduleId: module.id,
+                                      lessonId: lesson.id,
+                                    })
+                                  }
+                                  className="p-1 rounded-lg text-gray-400 hover:text-[#0A5F42] hover:bg-[#EAF2E7] transition-colors"
+                                  title={t.editLessonBtn}
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
 
                               {/* Delete Lesson Button */}
                               {isEditable && (
@@ -1099,6 +1192,30 @@ export default function CurriculumBuilder({
           </div>
         </div>
       )}
+
+      {/* ─────────────────────────────────────────────────────────────────── */}
+      {/* Lesson Editor Modal */}
+      {/* ─────────────────────────────────────────────────────────────────── */}
+      <LessonEditorModal
+        isOpen={lessonEditorState.isOpen}
+        mode={lessonEditorState.mode}
+        moduleId={lessonEditorState.moduleId}
+        lessonId={lessonEditorState.lessonId}
+        courseId={courseId}
+        isEditable={isEditable}
+        locale={locale}
+        onClose={() =>
+          setLessonEditorState((prev) => ({ ...prev, isOpen: false }))
+        }
+        onSaved={async () => {
+          setNotification(
+            lessonEditorState.mode === "create"
+              ? t.lessonCreatedSuccess
+              : t.lessonUpdatedSuccess
+          );
+          await onRefresh();
+        }}
+      />
     </div>
   );
 }
