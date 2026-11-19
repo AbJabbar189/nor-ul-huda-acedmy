@@ -454,28 +454,61 @@ async def create_course(
     }
 
 
+VALID_REVIEW_STATUSES = {"DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "APPROVED"}
+
+
 @router.get("/courses")
 async def list_courses(
     status_filter: Optional[str] = Query(None, alias="status"),
+    review_status_filter: Optional[str] = Query(None, alias="review_status"),
     category_id: Optional[str] = None,
+    locale: Optional[str] = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.COURSES_READ)),
 ):
-    """List courses with optional status and category filters."""
-    q = select(Course)
+    """
+    List courses with optional status, review_status, and category filters.
+    Includes localized course titles (Urdu, Arabic, English) without N+1 queries.
+    """
+    q = select(Course).options(selectinload(Course.translations))
+
+    # Ownership isolation: Teachers only see their own courses
+    if _has_role(current_user, RoleEnum.TEACHER) and not _has_role(
+        current_user, RoleEnum.SUPER_ADMIN, RoleEnum.ADMIN, RoleEnum.ACADEMIC_MANAGER
+    ):
+        q = q.where(Course.instructor_id == current_user.id)
+
     if status_filter:
         q = q.where(Course.status == status_filter.upper())
+
+    if review_status_filter:
+        norm_review_status = review_status_filter.strip().upper()
+        if norm_review_status not in VALID_REVIEW_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid review_status '{review_status_filter}'. Must be one of: {', '.join(sorted(VALID_REVIEW_STATUSES))}",
+            )
+        q = q.where(Course.review_status == norm_review_status)
+
     if category_id:
         q = q.where(Course.category_id == category_id)
-    q = q.limit(limit).offset(offset)
+
+    q = q.order_by(Course.created_at.desc()).limit(limit).offset(offset)
     result = await db.execute(q)
     courses = result.scalars().all()
-    return [
-        {
+
+    items = []
+    for c in courses:
+        tr_map = {t.language_code: t.title for t in c.translations if t.title}
+        items.append({
             "id": c.id,
             "slug": c.slug,
+            "title_ur": tr_map.get("ur"),
+            "title_ar": tr_map.get("ar"),
+            "title_en": tr_map.get("en"),
+            "title": tr_map.get(locale) if locale else (tr_map.get("ur") or tr_map.get("en") or tr_map.get("ar") or c.slug),
             "status": c.status,
             "is_published": c.is_published,
             "is_draft": c.is_draft,
@@ -485,9 +518,8 @@ async def list_courses(
             "price_pkr": float(c.price_pkr) if c.price_pkr is not None else None,
             "category_id": c.category_id,
             "instructor_id": c.instructor_id,
-        }
-        for c in courses
-    ]
+        })
+    return items
 
 
 @router.get("/courses/{course_id}")

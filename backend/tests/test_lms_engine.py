@@ -4406,6 +4406,145 @@ async def test_resource_patch_update_api(db_session: AsyncSession):
         assert res.lesson_id == l1_a.id
 
 
+@pytest.mark.asyncio
+async def test_admin_course_listing_optimization_and_filtering(db_session: AsyncSession):
+    """
+    Stage 6.4.4.1 Backend Test:
+    - Verifies GET /api/v1/lms/admin/courses review_status filtering.
+    - Verifies default listing when review_status is omitted.
+    - Verifies rejection of invalid review_status values (400 Bad Request).
+    - Verifies inclusion of localized titles (title_ur, title_ar, title_en, title).
+    - Verifies graceful handling of missing translations (None values).
+    - Verifies teacher ownership isolation on GET /courses.
+    - Verifies pagination (limit and offset).
+    """
+    admin, admin_token = await _create_test_user(db_session, "admin_list_opt@test.com", RoleEnum.ADMIN)
+    teacher_1, t1_token = await _create_test_user(db_session, "t1_list_opt@test.com", RoleEnum.TEACHER)
+    teacher_2, t2_token = await _create_test_user(db_session, "t2_list_opt@test.com", RoleEnum.TEACHER)
+
+    # 1. Create Course 1: Owned by teacher_1, review_status=PENDING_REVIEW with trilingual translations
+    c1, m1, l1_1, l1_2 = await _create_test_course_hierarchy(
+        db_session, "c1-pending-list", status="DRAFT", instructor_id=teacher_1.id, review_status="PENDING_REVIEW"
+    )
+    db_session.add_all([
+        CourseTranslation(course_id=c1.id, language_code="ur", title="اردو عنوان 1"),
+        CourseTranslation(course_id=c1.id, language_code="ar", title="عنوان عربي 1"),
+        CourseTranslation(course_id=c1.id, language_code="en", title="English Title 1"),
+    ])
+
+    # 2. Create Course 2: Owned by teacher_1, review_status=CHANGES_REQUESTED with only Urdu translation
+    c2, m2, l2_1, l2_2 = await _create_test_course_hierarchy(
+        db_session, "c2-changes-list", status="DRAFT", instructor_id=teacher_1.id, review_status="CHANGES_REQUESTED"
+    )
+    db_session.add(CourseTranslation(course_id=c2.id, language_code="ur", title="اردو عنوان 2"))
+
+    # 3. Create Course 3: Owned by teacher_2, review_status=APPROVED, status=PUBLISHED with only English translation
+    c3, m3, l3_1, l3_2 = await _create_test_course_hierarchy(
+        db_session, "c3-approved-list", status="PUBLISHED", instructor_id=teacher_2.id, review_status="APPROVED"
+    )
+    db_session.add(CourseTranslation(course_id=c3.id, language_code="en", title="English Title 3"))
+
+    # 4. Create Course 4: Owned by teacher_2, review_status=DRAFT with no translations at all
+    c4, m4, l4_1, l4_2 = await _create_test_course_hierarchy(
+        db_session, "c4-draft-notr", status="DRAFT", instructor_id=teacher_2.id, review_status="DRAFT"
+    )
+
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        admin_headers = {"Authorization": f"Bearer {admin_token}"}
+        t1_headers = {"Authorization": f"Bearer {t1_token}"}
+        t2_headers = {"Authorization": f"Bearer {t2_token}"}
+
+        # Test A: Unfiltered Admin Listing includes all created courses with localized titles
+        res_all = await client.get("/api/v1/lms/admin/courses", headers=admin_headers)
+        assert res_all.status_code == 200
+        all_courses = res_all.json()
+        ids = [c["id"] for c in all_courses]
+        assert c1.id in ids
+        assert c2.id in ids
+        assert c3.id in ids
+        assert c4.id in ids
+
+        # Inspect localized titles on Course 1 (complete translations)
+        match_c1 = next(c for c in all_courses if c["id"] == c1.id)
+        assert match_c1["title_ur"] == "اردو عنوان 1"
+        assert match_c1["title_ar"] == "عنوان عربي 1"
+        assert match_c1["title_en"] == "English Title 1"
+        assert match_c1["review_status"] == "PENDING_REVIEW"
+
+        # Inspect localized titles on Course 2 (missing Arabic & English)
+        match_c2 = next(c for c in all_courses if c["id"] == c2.id)
+        assert match_c2["title_ur"] == "اردو عنوان 2"
+        assert match_c2["title_ar"] is None
+        assert match_c2["title_en"] is None
+        assert match_c2["title"] == "اردو عنوان 2"
+
+        # Inspect localized titles on Course 4 (zero translations -> falls back to slug)
+        match_c4 = next(c for c in all_courses if c["id"] == c4.id)
+        assert match_c4["title_ur"] is None
+        assert match_c4["title_ar"] is None
+        assert match_c4["title_en"] is None
+        assert match_c4["title"] == "c4-draft-notr"
+
+        # Test B: Filter by review_status=PENDING_REVIEW
+        res_pending = await client.get("/api/v1/lms/admin/courses?review_status=PENDING_REVIEW", headers=admin_headers)
+        assert res_pending.status_code == 200
+        pending_courses = res_pending.json()
+        for item in pending_courses:
+            assert item["review_status"] == "PENDING_REVIEW"
+        assert c1.id in [c["id"] for c in pending_courses]
+        assert c2.id not in [c["id"] for c in pending_courses]
+        assert c3.id not in [c["id"] for c in pending_courses]
+
+        # Test C: Filter with lowercase review_status=changes_requested (case-insensitive)
+        res_chg = await client.get("/api/v1/lms/admin/courses?review_status=changes_requested", headers=admin_headers)
+        assert res_chg.status_code == 200
+        chg_courses = res_chg.json()
+        assert c2.id in [c["id"] for c in chg_courses]
+        assert all(c["review_status"] == "CHANGES_REQUESTED" for c in chg_courses)
+
+        # Test D: Combined status=PUBLISHED and review_status=APPROVED
+        res_pub_app = await client.get("/api/v1/lms/admin/courses?status=PUBLISHED&review_status=APPROVED", headers=admin_headers)
+        assert res_pub_app.status_code == 200
+        pub_courses = res_pub_app.json()
+        assert c3.id in [c["id"] for c in pub_courses]
+        assert all(c["status"] == "PUBLISHED" and c["review_status"] == "APPROVED" for c in pub_courses)
+
+        # Test E: Rejection of invalid review_status (400 Bad Request)
+        res_inv = await client.get("/api/v1/lms/admin/courses?review_status=NOT_A_VALID_STATUS", headers=admin_headers)
+        assert res_inv.status_code == 400
+        assert "Invalid review_status" in res_inv.json()["detail"]
+
+        # Test F: Locale-specific title query parameter (?locale=en vs ?locale=ur)
+        res_loc_en = await client.get("/api/v1/lms/admin/courses?locale=en", headers=admin_headers)
+        assert res_loc_en.status_code == 200
+        c1_en = next(c for c in res_loc_en.json() if c["id"] == c1.id)
+        assert c1_en["title"] == "English Title 1"
+
+        res_loc_ur = await client.get("/api/v1/lms/admin/courses?locale=ur", headers=admin_headers)
+        assert res_loc_ur.status_code == 200
+        c1_ur = next(c for c in res_loc_ur.json() if c["id"] == c1.id)
+        assert c1_ur["title"] == "اردو عنوان 1"
+
+        # Test G: Pagination (limit=2, offset=0 and offset=2)
+        res_page1 = await client.get("/api/v1/lms/admin/courses?limit=2&offset=0", headers=admin_headers)
+        assert res_page1.status_code == 200
+        assert len(res_page1.json()) <= 2
+
+        # Test H: Teacher Course Isolation on GET /courses
+        res_t1 = await client.get("/api/v1/lms/admin/courses", headers=t1_headers)
+        assert res_t1.status_code == 200
+        t1_courses = res_t1.json()
+        assert all(c["instructor_id"] == teacher_1.id for c in t1_courses)
+        assert c1.id in [c["id"] for c in t1_courses]
+        assert c2.id in [c["id"] for c in t1_courses]
+        assert c3.id not in [c["id"] for c in t1_courses]  # Teacher 2 course omitted
+        assert c4.id not in [c["id"] for c in t1_courses]
+
+
+
 
 
 

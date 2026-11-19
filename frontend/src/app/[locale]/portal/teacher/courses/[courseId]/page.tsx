@@ -3,6 +3,7 @@
 import React, { use, useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { apiFetch, ApiError } from "../../../../../../lib/api-client";
+import { useAuth } from "../../../../../../lib/auth-context";
 import { Locale } from "../../../../../../lib/types";
 import {
   ArrowLeft,
@@ -20,6 +21,7 @@ import {
   ExternalLink,
   ShieldAlert,
   Info,
+  Send,
 } from "lucide-react";
 import CurriculumBuilder, {
   ModuleSummary,
@@ -96,6 +98,13 @@ export default function CourseInformationEditorPage({
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  // User Auth & Submit for Review State
+  const { user } = useAuth();
+  const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const [submitReviewError, setSubmitReviewError] = useState<string | null>(null);
+  const [submitReviewSuccess, setSubmitReviewSuccess] = useState<string | null>(null);
+
   const t = {
     ur: {
       backToDashboard: "واپس پورٹل ڈیش بورڈ",
@@ -142,6 +151,14 @@ export default function CourseInformationEditorPage({
       statusPrefix: "حیثیت:",
       reviewPrefix: "جائزہ:",
       idPrefix: "شناختی نمبر:",
+      submitForReviewBtn: "جائزہ کے لیے جمع کروائیں",
+      submitModalTitle: "کورس کو تعلیمی و انتظامی جائزے کے لیے جمع کروائیں؟",
+      submitModalBody: "جائزہ کے لیے جمع کروانے کے بعد کورس اکیڈمک انتظامیہ کے جائزے کے سپرد کر دیا جائے گا اور جب تک جائزہ کار ترامیم تجویز نہ کرے، کورس اور نصاب میں مزید ترمیم مقفل رہے گی۔ کیا آپ جمع کروانا چاہتے ہیں؟",
+      submitModalConfirmBtn: "ہاں، جائزہ کے لیے جمع کروائیں",
+      submitModalCancelBtn: "منسوخ کریں",
+      submittingReview: "جائزہ کے لیے جمع ہو رہا ہے...",
+      submitSuccessMsg: "کورس کامیابی کے ساتھ انتظامی جائزے کے لیے جمع کروا دیا گیا۔ اب کورس مقفل ہے۔",
+      submitErrorDefault: "کورس جائزے کے لیے جمع کروانے میں ناکامی۔",
     },
     ar: {
       backToDashboard: "العودة إلى لوحة المدرس",
@@ -188,6 +205,14 @@ export default function CourseInformationEditorPage({
       statusPrefix: "الحالة:",
       reviewPrefix: "المراجعة:",
       idPrefix: "المعرّف:",
+      submitForReviewBtn: "إرسال للمراجعة الأكاديمية",
+      submitModalTitle: "تأكيد إرسال الدورة للمراجعة الأكاديمية؟",
+      submitModalBody: "عند إرسال الدورة، سيتم تحويلها إلى الإدارة الأكاديمية للمراجعة والاعتماد، وسيتم قفل التعديل مؤقتاً حتى يطلب المراجع أي تعديلات. هل ترغب في المتابعة؟",
+      submitModalConfirmBtn: "نعم، إرسال للمراجعة",
+      submitModalCancelBtn: "إلغاء",
+      submittingReview: "جارٍ الإرسال للمراجعة...",
+      submitSuccessMsg: "تم إرسال الدورة بنجاح للمراجعة الأكاديمية. التعديل مقفل حالياً.",
+      submitErrorDefault: "فشل إرسال الدورة للمراجعة الأكاديمية.",
     },
     en: {
       backToDashboard: "Back to Teacher Portal",
@@ -234,6 +259,14 @@ export default function CourseInformationEditorPage({
       statusPrefix: "Status:",
       reviewPrefix: "Review:",
       idPrefix: "ID:",
+      submitForReviewBtn: "Submit for Review",
+      submitModalTitle: "Submit Course for Academic Review?",
+      submitModalBody: "Submitting this course sends it to the Academic Administration for formal review and locks course and curriculum modifications until changes are requested. Do you want to proceed?",
+      submitModalConfirmBtn: "Yes, Submit for Review",
+      submitModalCancelBtn: "Cancel",
+      submittingReview: "Submitting for review...",
+      submitSuccessMsg: "Course successfully submitted for academic review. Editing is now locked.",
+      submitErrorDefault: "Failed to submit course for review.",
     },
   }[locale];
 
@@ -293,6 +326,38 @@ export default function CourseInformationEditorPage({
       course.status === "DRAFT" &&
       (course.review_status === "DRAFT" || course.review_status === "CHANGES_REQUESTED")
   );
+
+  // Ownership Guard: Only the assigned teacher (or administrative staff) can submit for review
+  const isOwner = Boolean(
+    course &&
+      (!course.instructor_id ||
+        (user && user.id === course.instructor_id) ||
+        user?.roles?.includes("ADMIN") ||
+        user?.roles?.includes("SUPER_ADMIN") ||
+        user?.roles?.includes("ACADEMIC_MANAGER"))
+  );
+
+  const canSubmitForReview = isEditable && isOwner;
+
+  // Submit for Review Handler
+  const handleSubmitForReview = async () => {
+    if (isSubmittingReview || !canSubmitForReview) return;
+
+    setIsSubmittingReview(true);
+    setSubmitReviewError(null);
+    try {
+      await apiFetch(`/api/v1/lms/admin/courses/${courseId}/submit-review`, {
+        method: "POST",
+      });
+      setSubmitReviewSuccess(t.submitSuccessMsg);
+      setShowSubmitModal(false);
+      await fetchCourse();
+    } catch (err: any) {
+      setSubmitReviewError(err?.detail || err?.message || t.submitErrorDefault);
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
 
   const handleTranslationChange = (
     lang: "ur" | "ar" | "en",
@@ -445,7 +510,30 @@ export default function CourseInformationEditorPage({
             {t.pageSubtitle}
           </p>
         </div>
+
+        {/* Submit for Review Action Button */}
+        {canSubmitForReview && (
+          <button
+            type="button"
+            onClick={() => {
+              setSubmitReviewError(null);
+              setShowSubmitModal(true);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white text-[#0A5F42] hover:bg-[#F6F9F5] text-xs sm:text-sm font-bold shadow-md transition-all hover:scale-102 active:scale-98 shrink-0 cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            <span>{t.submitForReviewBtn}</span>
+          </button>
+        )}
       </div>
+
+      {/* Submit for Review Success Alert */}
+      {submitReviewSuccess && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm flex items-center gap-3 shadow-xs">
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+          <span>{submitReviewSuccess}</span>
+        </div>
+      )}
 
       {/* Locked Alert Banner (if editing disabled) */}
       {!isEditable && (
@@ -789,6 +877,91 @@ export default function CourseInformationEditorPage({
         )}
       </form>
     </>
+  )}
+
+  {/* Submit for Review Confirmation Modal */}
+  {showSubmitModal && (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="submit-review-modal-title"
+      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !isSubmittingReview) {
+          setShowSubmitModal(false);
+        }
+      }}
+    >
+      <div
+        className="w-full max-w-lg bg-white rounded-3xl border border-[#DCE6D8] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 space-y-5"
+        dir={isRtl ? "rtl" : "ltr"}
+      >
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#EAF2E7] flex items-center justify-center text-[#0A5F42] shrink-0">
+            <Send className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h3 id="submit-review-modal-title" className="text-base sm:text-lg font-bold text-[#1C2921]">
+              {t.submitModalTitle}
+            </h3>
+            <p className="text-xs text-[#4A5E52] leading-relaxed">
+              {t.submitModalBody}
+            </p>
+          </div>
+        </div>
+
+        {/* Course summary badge box */}
+        <div className="p-3.5 rounded-xl bg-[#F6F9F5] border border-[#DCE6D8] space-y-1 text-xs">
+          <div className="flex items-center justify-between text-[#1C2921] font-semibold">
+            <span>{translations[locale]?.title || translations.en?.title || course.slug}</span>
+            <span className="font-mono text-[11px] text-gray-500">/{course.slug}</span>
+          </div>
+          <div className="text-[11px] text-[#4A5E52] flex items-center gap-3">
+            <span>{t.statusPrefix} {course.status}</span>
+            <span>•</span>
+            <span>{t.reviewPrefix} {course.review_status}</span>
+          </div>
+        </div>
+
+        {/* Validation Error Feedback */}
+        {submitReviewError && (
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+            <span className="leading-relaxed">{submitReviewError}</span>
+          </div>
+        )}
+
+        {/* Action Buttons */}
+        <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#DCE6D8]">
+          <button
+            type="button"
+            onClick={() => setShowSubmitModal(false)}
+            disabled={isSubmittingReview}
+            className="px-4 py-2.5 rounded-xl border border-[#DCE6D8] bg-white text-xs font-bold text-[#4A5E52] hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {t.submitModalCancelBtn}
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmitForReview}
+            disabled={isSubmittingReview}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A5F42] hover:bg-[#074631] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {isSubmittingReview ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{t.submittingReview}</span>
+              </>
+            ) : (
+              <>
+                <Send className="w-4 h-4" />
+                <span>{t.submitModalConfirmBtn}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
   )}
 </div>
   );
