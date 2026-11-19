@@ -25,6 +25,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.rbac import RoleEnum
 from app.core.security import create_access_token, hash_password
 from app.main import app
@@ -33,6 +34,13 @@ from app.models.curriculum import Lesson, LessonProgress, LessonResource, Module
 from app.models.enrollment import Enrollment
 from app.models.user import Role, User, UserRole
 from app.services.auth_service import AuthService
+from app.services.storage_service import STORAGE_BASE
+from app.services.video.providers import (
+    get_video_provider,
+    LocalMockVideoProvider,
+    BunnyStreamProvider,
+    YouTubePublicProvider,
+)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -2083,6 +2091,278 @@ async def test_classroom_expired_enrollment_locking(db_session: AsyncSession):
             headers=headers,
         )
         assert r_l1.status_code == 200
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 43. Stage 6.3 Correction: Production Video Provider Guard
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_production_video_provider_guard(db_session: AsyncSession):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "prod-guard-course"
+    )
+    l1.is_published = True
+    l1.is_free_preview = True
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # A. In Production Environment
+        original_env = settings.APP_ENV
+        try:
+            settings.APP_ENV = "production"
+
+            # 1. Mock provider is strictly rejected in production
+            with pytest.raises(RuntimeError) as exc_info:
+                get_video_provider("mock")
+            assert "forbidden in production" in str(exc_info.value).lower()
+
+            with pytest.raises(RuntimeError) as exc_info2:
+                get_video_provider("independent")
+            assert "forbidden in production" in str(exc_info2.value).lower()
+
+            # API endpoint with mock provider in production returns 500
+            l1.video_provider = "mock"
+            await db_session.flush()
+            res_mock_prod = await client.get(f"/api/v1/lms/student/lessons/{l1.id}/video-ticket")
+            assert res_mock_prod.status_code == 500
+            assert "forbidden in production" in res_mock_prod.json()["detail"].lower()
+
+            # 2. Real provider missing credentials in production raises RuntimeError (no silent fallback!)
+            with pytest.raises(RuntimeError) as exc_info3:
+                get_video_provider("bunny")
+            assert "missing required configuration" in str(exc_info3.value).lower()
+
+            # API endpoint with unconfigured bunny provider returns 500 (fails safely)
+            l1.video_provider = "bunny"
+            await db_session.flush()
+            res_bunny_prod = await client.get(f"/api/v1/lms/student/lessons/{l1.id}/video-ticket")
+            assert res_bunny_prod.status_code == 500
+            assert "missing required configuration" in res_bunny_prod.json()["detail"].lower()
+
+            # 3. Valid configured production provider (e.g. YouTube for public preview) succeeds in production
+            yt_provider = get_video_provider("youtube")
+            assert isinstance(yt_provider, YouTubePublicProvider)
+
+            l1.video_provider = "youtube"
+            l1.video_id = "prod_sample_yt"
+            await db_session.flush()
+            res_yt_prod = await client.get(f"/api/v1/lms/student/lessons/{l1.id}/video-ticket")
+            assert res_yt_prod.status_code == 200
+            assert res_yt_prod.json()["provider"] == "youtube"
+
+        finally:
+            settings.APP_ENV = original_env
+
+        # B. In Development / Test Environment
+        settings.APP_ENV = "development"
+        # 4. Mock provider resolves cleanly in development
+        dev_mock = get_video_provider("mock")
+        assert isinstance(dev_mock, LocalMockVideoProvider)
+
+        # 5. Unconfigured provider falls back safely to LocalMockVideoProvider in development
+        dev_bunny_fallback = get_video_provider("bunny")
+        assert isinstance(dev_bunny_fallback, LocalMockVideoProvider)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 44. Stage 6.3 Correction: Unpublished Course and Lesson Concealment
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_unpublished_course_and_lesson_concealment(db_session: AsyncSession):
+    # A. Draft Course with preview-marked lesson
+    course_draft, m_d, l_draft1, _ = await _create_test_course_hierarchy(
+        db_session, "draft-concealed-course", status="DRAFT"
+    )
+    l_draft1.is_free_preview = True
+    l_draft1.is_published = True
+    await db_session.flush()
+
+    student, s_token = await _create_test_user(db_session, "draft_user@test.com", RoleEnum.STUDENT)
+    admin, a_token = await _create_test_user(db_session, "draft_admin@test.com", RoleEnum.SUPER_ADMIN)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Anonymous visitor on draft course preview lesson -> 404 Not Found
+        r_anon_draft = await client.get(f"/api/v1/lms/student/lessons/{l_draft1.id}")
+        assert r_anon_draft.status_code == 404
+        assert "course not found" in r_anon_draft.json()["detail"].lower()
+
+        # 2. Ordinary student on draft course preview lesson -> 404 Not Found
+        r_stud_draft = await client.get(
+            f"/api/v1/lms/student/lessons/{l_draft1.id}",
+            headers={"Authorization": f"Bearer {s_token}"},
+        )
+        assert r_stud_draft.status_code == 404
+
+        # 3. Staff member (super admin) bypasses concealment -> 200 OK
+        r_admin_draft = await client.get(
+            f"/api/v1/lms/student/lessons/{l_draft1.id}",
+            headers={"Authorization": f"Bearer {a_token}"},
+        )
+        assert r_admin_draft.status_code == 200
+
+        # B. Published Course with UNPUBLISHED preview lesson
+        course_pub, m_p, l_unpub, l_pub = await _create_test_course_hierarchy(
+            db_session, "pub-course-unpub-lesson", status="PUBLISHED"
+        )
+        course_pub.instructor_id = admin.id
+        l_unpub.is_published = False
+        l_unpub.is_free_preview = True
+        l_pub.is_published = True
+        l_pub.is_free_preview = True
+        await db_session.flush()
+
+        # 4. Anonymous visitor on unpublished lesson -> 404 Not Found
+        r_anon_unpub = await client.get(f"/api/v1/lms/student/lessons/{l_unpub.id}")
+        assert r_anon_unpub.status_code == 404
+        assert "lesson is not published" in r_anon_unpub.json()["detail"].lower()
+
+        # 5. Ordinary student on unpublished lesson -> 404 Not Found
+        r_stud_unpub = await client.get(
+            f"/api/v1/lms/student/lessons/{l_unpub.id}",
+            headers={"Authorization": f"Bearer {s_token}"},
+        )
+        assert r_stud_unpub.status_code == 404
+
+        # 6. Assigned Instructor / Admin bypasses concealment -> 200 OK
+        r_inst_unpub = await client.get(
+            f"/api/v1/lms/student/lessons/{l_unpub.id}",
+            headers={"Authorization": f"Bearer {a_token}"},
+        )
+        assert r_inst_unpub.status_code == 200
+
+        # 7. Published free-preview lesson remains publicly accessible to anonymous visitor -> 200 OK
+        r_anon_pub = await client.get(f"/api/v1/lms/student/lessons/{l_pub.id}")
+        assert r_anon_pub.status_code == 200
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 45. Stage 6.3 Correction: Protected Resource Download Authorization Matrix
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_protected_resource_download_authorization_matrix(db_session: AsyncSession, tmp_path):
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "matrix-download-course"
+    )
+    l1.is_free_preview = True
+    l1.is_published = True
+    await db_session.flush()
+
+    # Create dummy files on disk under STORAGE_BASE
+    course_dir = STORAGE_BASE / course.id
+    course_dir.mkdir(parents=True, exist_ok=True)
+    prot_file = course_dir / "protected_handout.pdf"
+    pub_file = course_dir / "public_handout.pdf"
+    prot_file.write_bytes(b"%PDF-1.4 dummy protected content")
+    pub_file.write_bytes(b"%PDF-1.4 dummy public content")
+
+    # 1. Protected Resource attached to Free Preview lesson
+    prot_res = LessonResource(
+        lesson_id=l1.id,
+        title="Protected Resource",
+        file_path=f"{course.id}/protected_handout.pdf",
+        file_type="application/pdf",
+        file_size_bytes=len(b"%PDF-1.4 dummy protected content"),
+        is_protected=True,
+    )
+    # 2. Genuinely Public Resource attached to Free Preview lesson
+    pub_res = LessonResource(
+        lesson_id=l1.id,
+        title="Public Resource",
+        file_path=f"{course.id}/public_handout.pdf",
+        file_type="application/pdf",
+        file_size_bytes=len(b"%PDF-1.4 dummy public content"),
+        is_protected=False,
+    )
+    db_session.add_all([prot_res, pub_res])
+    await db_session.flush()
+
+    # Create test users with various statuses
+    active_student, active_token = await _create_test_user(db_session, "active_dl@test.com", RoleEnum.STUDENT)
+    e_active = Enrollment(user_id=active_student.id, course_id=course.id, status="ACTIVE")
+
+    exp_student, exp_token = await _create_test_user(db_session, "exp_dl@test.com", RoleEnum.STUDENT)
+    e_exp = Enrollment(
+        user_id=exp_student.id,
+        course_id=course.id,
+        status="ACTIVE",
+        expires_at=datetime.now(timezone.utc) - timedelta(days=1),
+    )
+
+    susp_student, susp_token = await _create_test_user(db_session, "susp_dl@test.com", RoleEnum.STUDENT)
+    e_susp = Enrollment(user_id=susp_student.id, course_id=course.id, status="SUSPENDED")
+
+    pend_student, pend_token = await _create_test_user(db_session, "pend_dl@test.com", RoleEnum.STUDENT)
+    e_pend = Enrollment(user_id=pend_student.id, course_id=course.id, status="PENDING_PAYMENT")
+
+    admin, admin_token = await _create_test_user(db_session, "admin_dl@test.com", RoleEnum.SUPER_ADMIN)
+
+    db_session.add_all([e_active, e_exp, e_susp, e_pend])
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Scenario 1: Anonymous visitor attempts to download protected resource on preview lesson -> 403 Forbidden
+        r_anon_prot = await client.get(f"/api/v1/lms/student/resources/{prot_res.id}/download")
+        assert r_anon_prot.status_code == 403
+        assert "active course enrollment required" in r_anon_prot.json()["detail"].lower()
+
+        # Scenario 2: Anonymous visitor downloads genuinely public resource -> 200 OK
+        r_anon_pub = await client.get(f"/api/v1/lms/student/resources/{pub_res.id}/download")
+        assert r_anon_pub.status_code == 200
+        assert r_anon_pub.content == b"%PDF-1.4 dummy public content"
+
+        # Scenario 3: Active enrolled student downloads protected resource -> 200 OK
+        r_active = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {active_token}"},
+        )
+        assert r_active.status_code == 200
+        assert r_active.content == b"%PDF-1.4 dummy protected content"
+
+        # Scenario 4: Expired enrolled student attempts protected resource -> 403 Forbidden
+        r_exp = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {exp_token}"},
+        )
+        assert r_exp.status_code == 403
+        assert "expired" in r_exp.json()["detail"].lower()
+
+        # Scenario 5: Suspended enrolled student attempts protected resource -> 403 Forbidden
+        r_susp = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {susp_token}"},
+        )
+        assert r_susp.status_code == 403
+        assert "suspended" in r_susp.json()["detail"].lower()
+
+        # Scenario 6: Pending-payment student attempts protected resource -> 403 Forbidden
+        r_pend = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {pend_token}"},
+        )
+        assert r_pend.status_code == 403
+        assert "pending_payment" in r_pend.json()["detail"].lower()
+
+        # Scenario 7: Authorized staff member (Super Admin) downloads protected resource without enrollment -> 200 OK
+        r_admin = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert r_admin.status_code == 200
+        assert r_admin.content == b"%PDF-1.4 dummy protected content"
+
+    # Clean up created test files
+    try:
+        prot_file.unlink(missing_ok=True)
+        pub_file.unlink(missing_ok=True)
+        course_dir.rmdir()
+    except Exception:
+        pass
 
 
 

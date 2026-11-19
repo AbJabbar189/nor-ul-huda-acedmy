@@ -301,11 +301,20 @@ def get_video_provider(provider_name: str) -> BaseVideoProvider:
     """
     Resolve a provider by name and return a configured instance.
 
-    If the requested provider is not configured (missing env secrets),
-    falls back to LocalMockVideoProvider in development mode.
+    In production:
+      - LocalMockVideoProvider (names 'mock' or 'independent') is strictly forbidden.
+      - Real providers must have valid configuration; missing configuration raises RuntimeError.
+      - Does not silently fall back to LocalMockVideoProvider.
+
+    In development / test mode:
+      - 'mock' and 'independent' resolve to LocalMockVideoProvider.
+      - Unconfigured providers fall back to LocalMockVideoProvider.
 
     Raises ValueError for unknown provider names.
+    Raises RuntimeError for production configuration violations.
     """
+    from app.config import settings
+
     provider_name = provider_name.lower().strip()
     cls = _PROVIDER_REGISTRY.get(provider_name)
     if cls is None:
@@ -313,8 +322,23 @@ def get_video_provider(provider_name: str) -> BaseVideoProvider:
             f"Unknown video provider '{provider_name}'. "
             f"Valid options: {list(_PROVIDER_REGISTRY.keys())}"
         )
+
+    is_production = getattr(settings, "APP_ENV", "development").lower() == "production"
+
+    if is_production:
+        if issubclass(cls, LocalMockVideoProvider):
+            raise RuntimeError(
+                f"Video provider '{provider_name}' (LocalMockVideoProvider) is forbidden in production environment."
+            )
+        instance = cls()
+        if not instance.validate_provider_configuration():
+            raise RuntimeError(
+                f"Production video provider '{provider_name}' is missing required configuration or credentials."
+            )
+        return instance
+
+    # Development / Testing mode: allow mock and unconfigured fallback
     instance = cls()
-    # If provider needs secrets but is not configured, fall back to mock
     if not instance.validate_provider_configuration():
         return LocalMockVideoProvider()
     return instance

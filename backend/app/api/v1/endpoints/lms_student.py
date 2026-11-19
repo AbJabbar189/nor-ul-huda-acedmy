@@ -125,11 +125,41 @@ async def verify_lesson_access(
 
     course: Course = lesson.module.course
 
-    # 2. Free Preview check — bypasses enrollment checks
-    if lesson.is_free_preview:
-        return lesson, course, None
+    # 2. Staff bypass (Admins, Academic Managers, Assigned Instructors)
+    if user:
+        user_role_names = {ur.role.name for ur in user.user_roles}
+        if (
+            RoleEnum.SUPER_ADMIN.value in user_role_names
+            or RoleEnum.ADMIN.value in user_role_names
+            or RoleEnum.ACADEMIC_MANAGER.value in user_role_names
+            or (RoleEnum.TEACHER.value in user_role_names and course.instructor_id == user.id)
+        ):
+            return lesson, course, None
 
-    # 3. Protected content requires authentication
+    # 3. Unpublished Course & Lesson concealment for non-staff (visitors and students)
+    # Drafts and unpublished lessons are strictly concealed (404), even if is_free_preview=True
+    if course.status != "PUBLISHED":
+        raise HTTPException(status_code=404, detail="Course not found.")
+
+    if not lesson.is_published:
+        raise HTTPException(status_code=404, detail="Lesson is not published.")
+
+    # Load enrollment if user is authenticated
+    enrollment: Optional[Enrollment] = None
+    if user:
+        enr_result = await db.execute(
+            select(Enrollment).where(
+                Enrollment.user_id == user.id,
+                Enrollment.course_id == course.id,
+            )
+        )
+        enrollment = enr_result.scalar_one_or_none()
+
+    # 4. Published Free Preview check — public access without authentication/enrollment
+    if lesson.is_free_preview:
+        return lesson, course, enrollment
+
+    # 5. Protected content requires authentication
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -137,31 +167,7 @@ async def verify_lesson_access(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # 4. Staff bypass (Admins, Academic Managers, Assigned Instructors)
-    user_role_names = {ur.role.name for ur in user.user_roles}
-    if (
-        RoleEnum.SUPER_ADMIN.value in user_role_names
-        or RoleEnum.ADMIN.value in user_role_names
-        or RoleEnum.ACADEMIC_MANAGER.value in user_role_names
-        or (RoleEnum.TEACHER.value in user_role_names and course.instructor_id == user.id)
-    ):
-        return lesson, course, None
-
-    # 5. Unpublished Course concealment for regular students
-    if course.status != "PUBLISHED":
-        raise HTTPException(status_code=404, detail="Course not found.")
-
-    if not lesson.is_published:
-        raise HTTPException(status_code=404, detail="Lesson is not published.")
-
     # 6. Verify student enrollment
-    enr_result = await db.execute(
-        select(Enrollment).where(
-            Enrollment.user_id == user.id,
-            Enrollment.course_id == course.id,
-        )
-    )
-    enrollment = enr_result.scalar_one_or_none()
     if not enrollment:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -467,7 +473,18 @@ async def get_video_playback_ticket(
             detail="This lesson does not contain a video stream.",
         )
 
-    provider = get_video_provider(lesson.video_provider)
+    try:
+        provider = get_video_provider(lesson.video_provider)
+    except RuntimeError as err:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(err),
+        )
+    except ValueError as err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(err),
+        )
     client_ip = request.client.host if request.client else "127.0.0.1"
     user_id = current_user.id if current_user else "anonymous-preview"
     now_utc = datetime.now(timezone.utc)
@@ -573,9 +590,43 @@ async def download_resource(
     if not resource:
         raise HTTPException(status_code=404, detail="Resource not found.")
 
-    # If protected, enforce full lesson access gating
+    # 1. Verify basic lesson and course access (conceals drafts for non-staff)
+    lesson, course, enrollment = await verify_lesson_access(resource.lesson_id, current_user, db)
+
+    # 2. If attachment is protected, strictly enforce active enrollment or authorized staff role
     if resource.is_protected:
-        await verify_lesson_access(resource.lesson_id, current_user, db)
+        is_staff = False
+        if current_user:
+            user_role_names = {ur.role.name for ur in current_user.user_roles}
+            is_staff = bool(
+                user_role_names.intersection({
+                    RoleEnum.SUPER_ADMIN.value,
+                    RoleEnum.ADMIN.value,
+                    RoleEnum.ACADEMIC_MANAGER.value,
+                })
+            ) or (RoleEnum.TEACHER.value in user_role_names and course.instructor_id == current_user.id)
+
+        if not is_staff:
+            if not enrollment:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Active course enrollment required to download protected resources.",
+                )
+            if enrollment.status != "ACTIVE":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied. Enrollment status is '{enrollment.status}'. Active enrollment required.",
+                )
+            if enrollment.expires_at is not None:
+                now_utc = datetime.now(timezone.utc)
+                exp = enrollment.expires_at
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+                if now_utc > exp:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Course enrollment has expired. Please renew access.",
+                    )
 
     # Resolve disk path securely
     try:

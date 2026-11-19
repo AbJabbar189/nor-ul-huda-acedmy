@@ -6,7 +6,7 @@
 
 ## 1. Executive Summary & Approved Decisions
 
-Stage 6.3 ("Student Classroom") of the Noorul Huda Academy Learning Management System has been fully implemented, integrated, and verified in strict accordance with the approved architectural decisions:
+Stage 6.3 ("Student Classroom") of the Noorul Huda Academy Learning Management System has been fully implemented, hardened, and verified in strict accordance with the approved architectural decisions:
 
 1. **Decision 1 (Classroom Route) — Option A (`/[locale]/classroom/[courseId]`)**:
    - Implemented a unified, clean classroom route accessible to both registered students and preview visitors.
@@ -23,78 +23,86 @@ Stage 6.3 ("Student Classroom") of the Noorul Huda Academy Learning Management S
 
 ---
 
-## 2. Changes Implemented
+## 2. Hardening & Security Corrections Implemented
 
-### A. Backend LMS API Hardening & Extensions (`backend/app/api/v1/endpoints/lms_student.py`)
-- **Multilingual Course Titles**: `get_student_curriculum` now eagerly loads `Course.translations` and extracts `title_ur`, `title_ar`, and `title_en` into the root response payload.
-- **Cache-Control Headers**: Added `response.headers["Cache-Control"] = "no-store, private"` to both `/courses/{course_id}/curriculum` and `/lessons/{lesson_id}`.
-- **Direct LessonProgress Completion Querying**: In `get_student_curriculum`, queried `LessonProgress.lesson_id` directly for completed lessons rather than relying on SQLAlchemy relationship caching, eliminating stale state across consecutive requests.
+During final verification, four focused security corrections were identified, approved, and implemented:
 
-### B. Automated LMS Engine Tests (`backend/tests/test_lms_engine.py`)
-Added 4 comprehensive automated test suites (Tests 39–42), expanding the test suite to **67 passing tests**:
-1. `test_classroom_curriculum_titles_and_cache_headers`: Verifies multilingual titles (`title_ur`, `title_ar`, `title_en`) and `no-store, private` headers on curriculum and lesson details.
-2. `test_classroom_free_preview_unregistered_access`: Verifies unauthenticated visitors can view curriculum, access free-preview lesson details and video tickets, while being strictly rejected with `401 Unauthorized` on protected lessons.
-3. `test_classroom_sequential_progression_locking`: Verifies sequential prerequisite locking (`403 Forbidden`), confirms lesson 1 completion unlocks lesson 2, and validates subsequent access.
-4. `test_classroom_expired_enrollment_locking`: Verifies expired enrollments (`expires_at < now`) lock non-preview lessons and reject access with `403 Forbidden`, while leaving public free previews intact.
+1. **Production Video Provider Guard (`backend/app/services/video/providers.py`)**:
+   - `get_video_provider()` strictly checks `settings.APP_ENV == "production"`.
+   - In production, `LocalMockVideoProvider` (names `"mock"` or `"independent"`) is prohibited, raising a `RuntimeError`.
+   - In production, real streaming providers (`"bunny"`, `"cloudflare"`) missing API keys fail safely with a `RuntimeError` and return `500 Internal Server Error`, rather than silently falling back to mock streaming.
+   - In development/testing, mock providers and fallback are preserved.
 
-### C. Frontend Classroom Components (`frontend/src/components/classroom/`)
-1. **`ClassroomHeader.tsx`**:
-   - Course title with RTL/LTR directional back link to Student Portal.
-   - Overall progress indicator ($N/M$ completed, percentage bar).
-   - Responsive mobile drawer toggle button.
-2. **`ClassroomSidebar.tsx`**:
-   - Module accordion tree displaying module titles, lesson type icons (`PlayCircle`, `FileText`, `Layers`, `Download`), duration badges, and completion checkmarks (`CheckCircle2`).
-   - Dynamic lock status badges (`Locked 🔒`) and Free Preview badges (`Free Preview / مفت نمائش`).
-   - Responsive mobile drawer overlay with accessible backdrop dismiss.
-3. **`VideoPlayer.tsx`**:
-   - Implements full Stage 6.1 playback session and heartbeat lifecycle:
-     - Fetches 30-minute signed playback tickets from `GET /video-ticket`.
-     - Maintains 15-second heartbeat loop (`POST /progress`), sending `{session_id, last_second, is_completed: false}`.
-     - Detects `409 Conflict` (tab/device takeover) and displays a non-dismissible warning banner pausing playback.
-     - Automatically refreshes video ticket after 25 minutes (`/video-ticket?session_id={id}`) preserving heartbeat baselines.
-     - Clamps speed controls to maximum 1.5x (1x, 1.25x, 1.5x), respecting server velocity limits.
-     - Displays 80% watch threshold progress bar and enables completion upon threshold attainment.
-4. **`TextContentRenderer.tsx`**:
-   - High-legibility typography optimized for Urdu Nastaliq (`font-urdu`, line-height 2.2), Arabic Naskh (`font-arabic`, line-height 1.85), and Latin typography.
-   - Interactive language switcher tabs when multilingual study notes are available.
-5. **`ResourceList.tsx`**:
-   - Attachment manager displaying file icons (PDF, ZIP, Excel, Code), file size in KB/MB, download counter, and authenticated download action (`GET /resources/{id}/download`).
-6. **`LessonNavigationFooter.tsx`**:
-   - Previous lesson navigation button.
-   - "Mark as Completed" button: gated until 80% watch time for video/hybrid lessons; enabled for text/resource lessons.
-   - Next lesson manual advance button: navigates only when eligible; clicking locked next button triggers explanation modal.
-7. **`LockedNoticeModal.tsx`**:
-   - Modal explaining the specific reason a lesson is locked (Sequential requirement, Enrollment required, or Expired enrollment) with action buttons.
+2. **Unpublished Course and Lesson Concealment (`backend/app/api/v1/endpoints/lms_student.py`)**:
+   - Corrected `verify_lesson_access()` evaluation order: staff bypass is checked first, followed by strict publication checks on both Course and Lesson.
+   - Non-staff visitors and students receive `404 Not Found` for unpublished courses or draft lessons, even if `is_free_preview=True`.
 
-### D. Classroom Page (`frontend/src/app/[locale]/classroom/[courseId]/page.tsx`)
-- Unified classroom learning environment connecting curriculum tree, active lesson state, video/text/resource renderers, and manual progression footers.
-- Unauthenticated visitor banner with "Enroll in Course" and "Sign In" actions.
-- Partial Prerender `<Suspense>` wrapper for streaming runtime data without build failures.
+3. **Protected Resource Download Authorization (`backend/app/api/v1/endpoints/lms_student.py`)**:
+   - `verify_lesson_access()` now queries and loads the student's enrollment even on free-preview lessons.
+   - `download_resource()` explicitly checks `if resource.is_protected`: requires verified active, unexpired enrollment or authorized staff role.
+   - Anonymous visitors or students without active enrollment attempting to download protected attachments on preview lessons receive `403 Forbidden`.
+   - Genuinely public attachments (`is_protected=False`) remain accessible.
 
-### E. Portal Link Integration (`frontend/src/app/[locale]/portal/student/page.tsx`)
-- Updated the "Continue Learning" button to link directly to `/[locale]/classroom/${course.course_id}`.
-
-### F. Partial Prerendering Compatibility (`frontend/src/components/layout/LanguageSwitcher.tsx`)
-- Wrapped `LanguageSwitcherInner` in `<React.Suspense fallback={<div className="w-20 h-9" />}>`, allowing Next.js 16 Turbopack compiler to stream URL pathname hooks across all dynamic routes without prerender errors.
+4. **Classroom Noindex Metadata (`frontend/src/app/[locale]/classroom/layout.tsx`)**:
+   - Created a dedicated Server Component layout for the classroom route with:
+     ```tsx
+     export const metadata: Metadata = {
+       robots: { index: false, follow: false, nocache: true },
+     };
+     ```
+   - Prevents search engines from indexing classroom pages while preserving discovery on public marketing routes (`/[locale]/courses/*`).
 
 ---
 
-## 3. Verification Evidence
+## 3. Changes Implemented & Component Overview
+
+### A. Backend LMS API Endpoints
+- **Multilingual Course Titles**: `get_student_curriculum` eagerly loads `Course.translations` and exposes `title_ur`, `title_ar`, and `title_en`.
+- **Cache-Control Headers**: `response.headers["Cache-Control"] = "no-store, private"` enforced on curriculum and lesson details.
+- **Direct LessonProgress Completion Querying**: In `get_student_curriculum`, queried `LessonProgress.lesson_id` directly for completed lessons, eliminating stale state across consecutive requests.
+
+### B. Automated LMS Engine Tests (`backend/tests/test_lms_engine.py`)
+Expanded test suite to **70 passing tests**, adding Tests 39–45:
+- **Test 39**: Multilingual titles and `no-store, private` headers.
+- **Test 40**: Free preview visitor access vs protected lockdown.
+- **Test 41**: Sequential progression locking and manual advance unlocking.
+- **Test 42**: Expired enrollment locking on protected lessons.
+- **Test 43**: Production video provider guard (mock rejected in production, missing config fails safely, valid provider succeeds, dev fallback preserved).
+- **Test 44**: Unpublished course and lesson draft concealment (draft preview returns 404 to visitors/students, 200 to staff).
+- **Test 45**: Protected resource download authorization matrix (anonymous on preview rejected with 403; active student allowed with 200; expired/suspended/pending rejected with 403; staff allowed with 200; public resource allowed with 200).
+
+### C. Frontend Classroom Components (`frontend/src/components/classroom/`)
+1. **`ClassroomHeader.tsx`**: Directional back link to Student Portal, course title, and live progress bar.
+2. **`ClassroomSidebar.tsx`**: Module tree with lesson type icons, duration badges, `Lock 🔒` and `Free Preview` indicators, and responsive mobile drawer.
+3. **`VideoPlayer.tsx`**: 30-minute signed playback tickets, 15s heartbeats, `409 Conflict` tab-takeover detection, 25m ticket auto-refresh, and 80% watch threshold enforcement.
+4. **`TextContentRenderer.tsx`**: Plain-text rendering with React children escaping and `whitespace-pre-line` (no XSS risks), with Urdu Nastaliq (`font-urdu`, line-height 2.2), Arabic Naskh (`font-arabic`, line-height 1.85), and Latin typography.
+5. **`ResourceList.tsx`**: Authenticated downloads with size and counter badges.
+6. **`LessonNavigationFooter.tsx`**: Previous button, gated "Mark as Completed" button, and manual "Next Lesson" advance.
+7. **`LockedNoticeModal.tsx`**: Explanatory dialog for sequential, enrollment, or expired locks.
+8. **`page.tsx`**: Unified classroom page under `/[locale]/classroom/[courseId]`.
+9. **`layout.tsx`**: Server component layout establishing `robots: { index: false, follow: false, nocache: true }`.
+10. Updated Student Portal **`page.tsx`** to link "Continue Learning" to the classroom.
+11. Wrapped **`LanguageSwitcher.tsx`** in `<React.Suspense>`.
+
+---
+
+## 4. Verification Evidence
 
 ### A. Full Backend Test Suite
 ```text
 backend\tests\test_api_health.py .                                       [  1%]
 backend\tests\test_auth_rbac_security.py ...........                     [ 17%]
-backend\tests\test_inquiries.py ....                                     [ 23%]
-backend\tests\test_lms_engine.py ....................................... [ 82%]
-...                                                                      [ 86%]
+backend\tests\test_inquiries.py ....                                     [ 22%]
+backend\tests\test_lms_engine.py ....................................... [ 78%]
+......                                                                   [ 87%]
 backend\tests\test_models.py ...                                         [ 91%]
 backend\tests\test_payments_audit.py ..                                  [ 94%]
 backend\tests\test_rbac.py .                                             [ 95%]
 backend\tests\test_security.py ...                                       [100%]
 
-====================== 67 passed, 90 warnings in 14.84s =======================
+====================== 70 passed, 94 warnings in 16.43s =======================
 ```
+*Note: SQLite in-memory (`aiosqlite`) was used as the test database engine. PostgreSQL verification remains an explicit pre-production deployment requirement.*
 
 ### B. Frontend Production Build (Turbopack)
 ```text
@@ -103,11 +111,11 @@ backend\tests\test_security.py ...                                       [100%]
 - Partial Prefetching enabled
 
   Creating an optimized production build ...
-✓ Compiled successfully in 3.4s
+✓ Compiled successfully in 5.3s
   Running TypeScript ...
-  Finished TypeScript in 6.0s ...
+  Finished TypeScript in 9.3s ...
   Collecting page data using 3 workers ...
-✓ Generating static pages using 3 workers (88/88) in 8.5s
+✓ Generating static pages using 3 workers (88/88) in 7.9s
   Finalizing page optimization ...
 
 Route (app)
@@ -123,5 +131,5 @@ Route (app)
 
 ---
 
-## 4. Stage 6.4 Freeze Notice
-Stage 6.4 (Teacher Course Authoring & Curriculum Management) and any subsequent stages remain strictly frozen pending user review and approval of this Stage 6.3 completion report.
+## 5. Stage 6.4 Freeze Notice
+Stage 6.4 (Teacher Course Authoring & Curriculum Management) and any subsequent stages remain strictly frozen pending final review and approval of this Stage 6.3 completion report.
