@@ -160,6 +160,6 @@ When Stage 6.4.3.4.2 is approved:
 
 ## 7. Git & Working Tree Status
 
-- **Commit Hash:** `2cb707a` (`feat(lms): implement Stage 6.4.3.4.1 Backend Resource Management Hardening`)
+- **Commit Hash:** `7f3753b` (`feat(lms): implement Stage 6.4.3.4.1 Backend Resource Management Hardening`)
 - **Working Tree:** Clean (all files committed).
 
