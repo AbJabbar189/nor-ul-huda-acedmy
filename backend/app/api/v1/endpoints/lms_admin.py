@@ -490,6 +490,22 @@ async def update_course(
     _assert_course_edit_access(current_user, course)
 
     update_data = body.model_dump(exclude_none=True)
+
+    # Prevent teacher instructor_id reassignment
+    is_admin_or_manager = _has_role(
+        current_user,
+        RoleEnum.SUPER_ADMIN,
+        RoleEnum.ADMIN,
+        RoleEnum.ACADEMIC_MANAGER,
+    )
+    if not is_admin_or_manager and _has_role(current_user, RoleEnum.TEACHER):
+        if "instructor_id" in update_data and update_data["instructor_id"] != course.instructor_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Teachers cannot reassign course instructor.",
+            )
+        update_data.pop("instructor_id", None)
+
     for key, value in update_data.items():
         setattr(course, key, value)
 
@@ -525,7 +541,13 @@ async def update_course_status(
             detail="Only Admin or Academic Manager roles can change course status.",
         )
 
-    course = await _get_course_or_404(course_id, db)
+    # Row-level locking for atomic lifecycle status transition
+    res = await db.execute(
+        select(Course).where(Course.id == course_id).with_for_update()
+    )
+    course = res.scalar_one_or_none()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found.")
 
     # Pre-condition for publishing: review_status must be APPROVED
     if body.status == "PUBLISHED" and course.review_status != "APPROVED":
@@ -568,7 +590,14 @@ async def submit_course_for_review(
       - DRAFT -> PENDING_REVIEW
       - CHANGES_REQUESTED -> PENDING_REVIEW
     """
-    course = await _get_course_or_404(course_id, db)
+    # Row-level locking for atomic review submission
+    res = await db.execute(
+        select(Course).where(Course.id == course_id).with_for_update()
+    )
+    course = res.scalar_one_or_none()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found.")
+
     _assert_course_edit_access(current_user, course)
 
     if course.review_status not in ("DRAFT", "CHANGES_REQUESTED"):

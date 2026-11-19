@@ -29,6 +29,7 @@ from app.config import settings
 from app.core.rbac import RoleEnum
 from app.core.security import create_access_token, hash_password
 from app.main import app
+from app.models.audit import AuditLog
 from app.models.course import Course, CourseCategory, CourseTranslation
 from app.models.curriculum import Lesson, LessonProgress, LessonResource, Module
 from app.models.enrollment import Enrollment
@@ -2949,6 +2950,319 @@ async def test_assigned_courses_includes_review_workflow_metadata(db_session: As
         assert matched is not None
         assert matched["review_status"] == "CHANGES_REQUESTED"
         assert matched["review_feedback"] == "Need more quiz questions."
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Stage 6.4.1 Hardening: Role Coverage, Reassignment Guards & Audit Assertions
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_teacher_instructor_id_reassignment_rejected(db_session: AsyncSession):
+    """
+    Teacher cannot reassign course instructor_id via PUT /courses/{id}.
+    Attempt to change instructor_id is rejected with 403 Forbidden.
+    Admin CAN reassign instructor_id.
+    """
+    t1, token1 = await _create_test_user(db_session, "t_reassign_orig@test.com", RoleEnum.TEACHER)
+    t2, token2 = await _create_test_user(db_session, "t_reassign_target@test.com", RoleEnum.TEACHER)
+    admin, admin_token = await _create_test_user(db_session, "admin_reassign@test.com", RoleEnum.ADMIN)
+
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "reassign-guard-course", status="DRAFT", instructor_id=t1.id, review_status="DRAFT"
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Teacher attempts to reassign course to t2 -> 403 Forbidden
+        res_t_reassign = await client.put(
+            f"/api/v1/lms/admin/courses/{course.id}",
+            json={"instructor_id": t2.id, "level": "Intermediate"},
+            headers={"Authorization": f"Bearer {token1}"},
+        )
+        assert res_t_reassign.status_code == 403
+        assert "teachers cannot reassign course instructor" in res_t_reassign.json()["detail"].lower()
+
+        # 2. Teacher submits same instructor_id -> 200 OK
+        res_t_same = await client.put(
+            f"/api/v1/lms/admin/courses/{course.id}",
+            json={"instructor_id": t1.id, "level": "Intermediate"},
+            headers={"Authorization": f"Bearer {token1}"},
+        )
+        assert res_t_same.status_code == 200
+
+        # 3. Admin reassigns course to t2 -> 200 OK
+        res_admin_reassign = await client.put(
+            f"/api/v1/lms/admin/courses/{course.id}",
+            json={"instructor_id": t2.id},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert res_admin_reassign.status_code == 200
+        await db_session.refresh(course)
+        assert course.instructor_id == t2.id
+
+
+@pytest.mark.asyncio
+async def test_super_admin_review_and_publishing_workflow(db_session: AsyncSession):
+    """
+    Super Admin can perform both review actions (REQUEST_CHANGES and APPROVE)
+    and publishing transitions.
+    """
+    super_admin, sa_token = await _create_test_user(db_session, "sa_reviewer@test.com", RoleEnum.SUPER_ADMIN)
+    teacher, _ = await _create_test_user(db_session, "t_sa_course@test.com", RoleEnum.TEACHER)
+
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "sa-review-course", status="DRAFT", instructor_id=teacher.id, review_status="PENDING_REVIEW"
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {sa_token}"}
+
+        # 1. Super Admin requests changes -> CHANGES_REQUESTED
+        res_req = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "REQUEST_CHANGES", "feedback": "Super Admin feedback on curriculum."},
+            headers=headers,
+        )
+        assert res_req.status_code == 200
+        assert res_req.json()["review_status"] == "CHANGES_REQUESTED"
+        assert res_req.json()["reviewed_by_id"] == super_admin.id
+
+        # Transition back to PENDING_REVIEW
+        course.review_status = "PENDING_REVIEW"
+        await db_session.flush()
+
+        # 2. Super Admin approves course -> APPROVED
+        res_appr = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "APPROVE"},
+            headers=headers,
+        )
+        assert res_appr.status_code == 200
+        assert res_appr.json()["review_status"] == "APPROVED"
+        assert res_appr.json()["reviewed_by_id"] == super_admin.id
+
+        # 3. Super Admin publishes course -> PUBLISHED
+        res_pub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers=headers,
+        )
+        assert res_pub.status_code == 200
+        assert res_pub.json()["status"] == "PUBLISHED"
+        assert res_pub.json()["is_published"] is True
+
+
+@pytest.mark.asyncio
+async def test_academic_manager_approve_and_publish_workflow(db_session: AsyncSession):
+    """
+    Academic Manager can APPROVE a pending review course and PUBLISH it.
+    """
+    ac_mgr, ac_token = await _create_test_user(db_session, "acmgr_full@test.com", RoleEnum.ACADEMIC_MANAGER)
+    teacher, _ = await _create_test_user(db_session, "t_ac_course@test.com", RoleEnum.TEACHER)
+
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "acmgr-full-course", status="DRAFT", instructor_id=teacher.id, review_status="PENDING_REVIEW"
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {ac_token}"}
+
+        # 1. Academic Manager approves course -> APPROVED
+        res_appr = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "APPROVE"},
+            headers=headers,
+        )
+        assert res_appr.status_code == 200
+        assert res_appr.json()["review_status"] == "APPROVED"
+        assert res_appr.json()["reviewed_by_id"] == ac_mgr.id
+
+        # 2. Academic Manager publishes course -> PUBLISHED
+        res_pub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers=headers,
+        )
+        assert res_pub.status_code == 200
+        assert res_pub.json()["status"] == "PUBLISHED"
+        assert res_pub.json()["is_published"] is True
+
+
+@pytest.mark.asyncio
+async def test_unpublish_and_archive_lifecycle_authorization(db_session: AsyncSession):
+    """
+    Admin and Academic Manager can unpublish and archive courses.
+    Teacher receives 403 Forbidden attempting unpublish or archive.
+    """
+    admin, admin_token = await _create_test_user(db_session, "admin_archiver@test.com", RoleEnum.ADMIN)
+    teacher, teacher_token = await _create_test_user(db_session, "t_archiver@test.com", RoleEnum.TEACHER)
+
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "unpub-archive-course", status="PUBLISHED", review_status="APPROVED"
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Teacher attempts to UNPUBLISH -> 403 Forbidden
+        res_t_unpub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "UNPUBLISHED"},
+            headers={"Authorization": f"Bearer {teacher_token}"},
+        )
+        assert res_t_unpub.status_code == 403
+
+        # 2. Teacher attempts to ARCHIVE -> 403 Forbidden
+        res_t_arch = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "ARCHIVED"},
+            headers={"Authorization": f"Bearer {teacher_token}"},
+        )
+        assert res_t_arch.status_code == 403
+
+        # 3. Admin UNPUBLISHES course -> 200 OK
+        res_admin_unpub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "UNPUBLISHED"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert res_admin_unpub.status_code == 200
+        assert res_admin_unpub.json()["status"] == "UNPUBLISHED"
+        assert res_admin_unpub.json()["is_published"] is False
+
+        # 4. Admin ARCHIVES course -> 200 OK
+        res_admin_arch = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "ARCHIVED"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert res_admin_arch.status_code == 200
+        assert res_admin_arch.json()["status"] == "ARCHIVED"
+        assert res_admin_arch.json()["is_published"] is False
+
+
+@pytest.mark.asyncio
+async def test_audit_log_records_created_and_unauthorized_prevented(db_session: AsyncSession):
+    """
+    Verify database AuditLog records are created for:
+    - COURSE_SUBMITTED_FOR_REVIEW
+    - COURSE_REVIEW_CHANGES_REQUESTED
+    - COURSE_REVIEW_APPROVED
+    - COURSE_STATUS_CHANGED
+    Verify no audit logs created for unauthorized rejected attempts.
+    """
+    teacher, t_token = await _create_test_user(db_session, "t_audit@test.com", RoleEnum.TEACHER)
+    admin, admin_token = await _create_test_user(db_session, "admin_audit@test.com", RoleEnum.ADMIN)
+
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "audit-verif-course", status="DRAFT", instructor_id=teacher.id, review_status="DRAFT"
+    )
+    tr = CourseTranslation(course_id=course.id, language_code="en", title="Audit Verification Course")
+    db_session.add(tr)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        t_headers = {"Authorization": f"Bearer {t_token}"}
+        admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+        # 1. Unauthorized teacher attempt to publish -> 403
+        res_unauth_pub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers=t_headers,
+        )
+        assert res_unauth_pub.status_code == 403
+
+        # Assert zero COURSE_STATUS_CHANGED audit logs created
+        unauth_audit = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.resource_id == course.id,
+                AuditLog.action == "COURSE_STATUS_CHANGED",
+            )
+        )
+        assert unauth_audit.scalars().all() == []
+
+        # 2. Teacher submits for review -> 200 OK
+        res_sub = await client.post(f"/api/v1/lms/admin/courses/{course.id}/submit-review", headers=t_headers)
+        assert res_sub.status_code == 200
+
+        # Assert COURSE_SUBMITTED_FOR_REVIEW audit record exists
+        sub_audit = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.resource_id == course.id,
+                AuditLog.action == "COURSE_SUBMITTED_FOR_REVIEW",
+            )
+        )
+        log_sub = sub_audit.scalar_one_or_none()
+        assert log_sub is not None
+        assert log_sub.user_id == teacher.id
+        assert "PENDING_REVIEW" in log_sub.payload
+
+        # 3. Admin requests changes -> 200 OK
+        res_chg = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "REQUEST_CHANGES", "feedback": "Add quiz to lesson 2"},
+            headers=admin_headers,
+        )
+        assert res_chg.status_code == 200
+
+        # Assert COURSE_REVIEW_CHANGES_REQUESTED audit record exists
+        chg_audit = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.resource_id == course.id,
+                AuditLog.action == "COURSE_REVIEW_CHANGES_REQUESTED",
+            )
+        )
+        log_chg = chg_audit.scalar_one_or_none()
+        assert log_chg is not None
+        assert log_chg.user_id == admin.id
+        assert "Add quiz to lesson 2" in log_chg.payload
+
+        # Re-submit for approval
+        course.review_status = "PENDING_REVIEW"
+        await db_session.flush()
+
+        # 4. Admin approves course -> 200 OK
+        res_appr = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "APPROVE"},
+            headers=admin_headers,
+        )
+        assert res_appr.status_code == 200
+
+        # Assert COURSE_REVIEW_APPROVED audit record exists
+        appr_audit = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.resource_id == course.id,
+                AuditLog.action == "COURSE_REVIEW_APPROVED",
+            )
+        )
+        log_appr = appr_audit.scalar_one_or_none()
+        assert log_appr is not None
+        assert log_appr.user_id == admin.id
+
+        # 5. Admin publishes course -> 200 OK
+        res_pub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers=admin_headers,
+        )
+        assert res_pub.status_code == 200
+
+        # Assert COURSE_STATUS_CHANGED audit record exists
+        status_audit = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.resource_id == course.id,
+                AuditLog.action == "COURSE_STATUS_CHANGED",
+            )
+        )
+        log_status = status_audit.scalar_one_or_none()
+        assert log_status is not None
+        assert log_status.user_id == admin.id
+        assert "PUBLISHED" in log_status.payload
+
 
 
 
