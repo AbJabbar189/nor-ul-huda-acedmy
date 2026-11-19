@@ -24,8 +24,12 @@ class PermissionEnum(str, Enum):
     # Course & Curriculum Permissions
     COURSES_READ = "courses:read"
     COURSES_CREATE = "courses:create"
+    COURSES_CREATE_DRAFT = "courses:create_draft"
     COURSES_UPDATE = "courses:update"
     COURSES_DELETE = "courses:delete"
+    COURSES_SUBMIT_REVIEW = "courses:submit_review"
+    COURSES_REVIEW = "courses:review"
+    COURSES_PUBLISH = "courses:publish"
     LESSONS_READ = "lessons:read"
     LESSONS_MANAGE = "lessons:manage"
 
@@ -61,8 +65,12 @@ ROLE_PERMISSIONS_MAP: Dict[RoleEnum, Set[PermissionEnum]] = {
         PermissionEnum.TEACHERS_MANAGE,
         PermissionEnum.COURSES_READ,
         PermissionEnum.COURSES_CREATE,
+        PermissionEnum.COURSES_CREATE_DRAFT,
         PermissionEnum.COURSES_UPDATE,
         PermissionEnum.COURSES_DELETE,
+        PermissionEnum.COURSES_SUBMIT_REVIEW,
+        PermissionEnum.COURSES_REVIEW,
+        PermissionEnum.COURSES_PUBLISH,
         PermissionEnum.LESSONS_READ,
         PermissionEnum.LESSONS_MANAGE,
         PermissionEnum.ENROLLMENT_READ,
@@ -80,13 +88,19 @@ ROLE_PERMISSIONS_MAP: Dict[RoleEnum, Set[PermissionEnum]] = {
         PermissionEnum.TEACHERS_READ,
         PermissionEnum.COURSES_READ,
         PermissionEnum.COURSES_CREATE,
+        PermissionEnum.COURSES_CREATE_DRAFT,
         PermissionEnum.COURSES_UPDATE,
+        PermissionEnum.COURSES_SUBMIT_REVIEW,
+        PermissionEnum.COURSES_REVIEW,
+        PermissionEnum.COURSES_PUBLISH,
         PermissionEnum.LESSONS_READ,
         PermissionEnum.LESSONS_MANAGE,
         PermissionEnum.ENROLLMENT_READ,
     },
     RoleEnum.TEACHER: {
         PermissionEnum.COURSES_READ,
+        PermissionEnum.COURSES_CREATE_DRAFT,
+        PermissionEnum.COURSES_SUBMIT_REVIEW,
         PermissionEnum.LESSONS_READ,
         PermissionEnum.LESSONS_MANAGE,
         PermissionEnum.STUDENTS_READ,

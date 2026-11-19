@@ -39,6 +39,7 @@ from app.core.rbac import (
     PermissionEnum,
     RoleEnum,
     get_current_user,
+    has_permission,
     require_permission,
     require_role,
 )
@@ -61,6 +62,7 @@ router = APIRouter(prefix="/lms/admin", tags=["LMS Administration"])
 # ──────────────────────────────────────────────────────────────────────────────
 
 VALID_COURSE_STATUSES = {"DRAFT", "PUBLISHED", "UNPUBLISHED", "ARCHIVED"}
+VALID_REVIEW_STATUSES = {"DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "APPROVED"}
 VALID_UNLOCK_MODES = {"FLEXIBLE", "SEQUENTIAL"}
 VALID_LESSON_TYPES = {"VIDEO", "TEXT", "HYBRID", "RESOURCE_ONLY"}
 VALID_LEVELS = {"Foundational", "Beginner", "Intermediate", "Advanced"}
@@ -128,6 +130,19 @@ class CourseStatusRequest(BaseModel):
         if v.upper() not in VALID_COURSE_STATUSES:
             raise ValueError(f"status must be one of {sorted(VALID_COURSE_STATUSES)}")
         return v.upper()
+
+
+class CourseReviewRequest(BaseModel):
+    action: str = Field(..., description="'APPROVE' or 'REQUEST_CHANGES'")
+    feedback: Optional[str] = Field(None, description="Mandatory notes when requesting changes")
+
+    @field_validator("action")
+    @classmethod
+    def validate_action(cls, v: str) -> str:
+        act = v.upper().strip()
+        if act not in ("APPROVE", "REQUEST_CHANGES"):
+            raise ValueError("action must be either 'APPROVE' or 'REQUEST_CHANGES'")
+        return act
 
 
 class TranslationRequest(BaseModel):
@@ -223,20 +238,44 @@ def _has_role(user: User, *roles: RoleEnum) -> bool:
 
 def _assert_course_edit_access(user: User, course: Course) -> None:
     """
-    Teachers can only edit courses where they are the assigned instructor.
-    All other staff roles (ADMIN, ACADEMIC_MANAGER, etc.) have full access.
+    Verify authoring/mutation access for a course.
+    Super Admins, Admins, and Academic Managers have managerial access across courses.
+    Teachers can ONLY edit courses where:
+      1. They are the assigned instructor (course.instructor_id == user.id)
+      2. Course lifecycle status is 'DRAFT' (course.status == 'DRAFT')
+      3. Review status is either 'DRAFT' or 'CHANGES_REQUESTED'
+    Teachers are strictly forbidden from editing courses in PENDING_REVIEW, APPROVED,
+    PUBLISHED, UNPUBLISHED, or ARCHIVED states.
     """
-    if _has_role(user, RoleEnum.SUPER_ADMIN, RoleEnum.ADMIN, RoleEnum.ACADEMIC_MANAGER):
+    user_roles = {ur.role.name for ur in user.user_roles}
+    if (
+        RoleEnum.SUPER_ADMIN.value in user_roles
+        or RoleEnum.ADMIN.value in user_roles
+        or RoleEnum.ACADEMIC_MANAGER.value in user_roles
+    ):
         return
-    if _has_role(user, RoleEnum.CONTENT_MANAGER):
+
+    if RoleEnum.CONTENT_MANAGER.value in user_roles:
         return
-    if _has_role(user, RoleEnum.TEACHER):
+
+    if RoleEnum.TEACHER.value in user_roles:
         if course.instructor_id != user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Teachers can only manage their own assigned courses.",
             )
+        if course.status != "DRAFT":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Teachers cannot edit courses in '{course.status}' status. Course must be in 'DRAFT' status.",
+            )
+        if course.review_status not in ("DRAFT", "CHANGES_REQUESTED"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Teachers cannot edit courses in '{course.review_status}' review status. Edits are only permitted in DRAFT or CHANGES_REQUESTED states.",
+            )
         return
+
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Insufficient permissions to manage this course.",
@@ -275,11 +314,22 @@ async def _get_lesson_or_404(lesson_id: str, db: AsyncSession) -> Lesson:
 async def create_course(
     body: CourseCreateRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(
-        require_permission(PermissionEnum.COURSES_CREATE)
-    ),
+    current_user: User = Depends(get_current_user),
 ):
-    """Create a new course. Always starts in DRAFT status."""
+    """
+    Create a new course. Always starts in DRAFT status with review_status='DRAFT'.
+    Teachers create courses using COURSES_CREATE_DRAFT (forcing instructor_id=current_user.id).
+    Admins / Academic Managers create courses using COURSES_CREATE.
+    """
+    can_create_admin = has_permission(current_user, PermissionEnum.COURSES_CREATE)
+    can_create_draft = has_permission(current_user, PermissionEnum.COURSES_CREATE_DRAFT)
+
+    if not (can_create_admin or can_create_draft):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Missing permission to create courses.",
+        )
+
     # Check slug uniqueness
     existing = await db.execute(select(Course).where(Course.slug == body.slug))
     if existing.scalar_one_or_none():
@@ -288,10 +338,18 @@ async def create_course(
             detail=f"A course with slug '{body.slug}' already exists.",
         )
 
+    user_roles = {ur.role.name for ur in current_user.user_roles}
+    is_teacher = RoleEnum.TEACHER.value in user_roles and not can_create_admin
+
+    if is_teacher:
+        instructor_id = current_user.id
+    else:
+        instructor_id = body.instructor_id or current_user.id
+
     course = Course(
         slug=body.slug,
         category_id=body.category_id,
-        instructor_id=body.instructor_id,
+        instructor_id=instructor_id,
         price_pkr=body.price_pkr,
         discount_price_pkr=body.discount_price_pkr,
         duration_weeks=body.duration_weeks,
@@ -300,6 +358,10 @@ async def create_course(
         status="DRAFT",
         is_draft=True,
         is_published=False,
+        review_status="DRAFT",
+        review_feedback=None,
+        reviewed_by_id=None,
+        reviewed_at=None,
     )
     db.add(course)
     await db.flush()
@@ -309,11 +371,19 @@ async def create_course(
         action="COURSE_CREATED",
         resource_type="course",
         resource_id=course.id,
-        payload=f"slug={course.slug}, unlock_mode={course.unlock_mode}",
+        payload=f"slug={course.slug}, unlock_mode={course.unlock_mode}, instructor_id={instructor_id}, review_status=DRAFT",
     ))
     await db.commit()
     await db.refresh(course)
-    return {"id": course.id, "slug": course.slug, "status": course.status}
+    return {
+        "id": course.id,
+        "slug": course.slug,
+        "status": course.status,
+        "is_draft": course.is_draft,
+        "is_published": course.is_published,
+        "review_status": course.review_status,
+        "instructor_id": course.instructor_id,
+    }
 
 
 @router.get("/courses")
@@ -339,6 +409,9 @@ async def list_courses(
             "id": c.id,
             "slug": c.slug,
             "status": c.status,
+            "is_published": c.is_published,
+            "is_draft": c.is_draft,
+            "review_status": c.review_status,
             "unlock_mode": c.unlock_mode,
             "level": c.level,
             "price_pkr": float(c.price_pkr) if c.price_pkr is not None else None,
@@ -361,6 +434,12 @@ async def get_course_detail(
         "id": course.id,
         "slug": course.slug,
         "status": course.status,
+        "is_published": course.is_published,
+        "is_draft": course.is_draft,
+        "review_status": course.review_status,
+        "review_feedback": course.review_feedback,
+        "reviewed_by_id": course.reviewed_by_id,
+        "reviewed_at": course.reviewed_at.isoformat() if course.reviewed_at else None,
         "unlock_mode": course.unlock_mode,
         "level": course.level,
         "price_pkr": float(course.price_pkr) if course.price_pkr is not None else None,
@@ -430,11 +509,12 @@ async def update_course_status(
     course_id: str,
     body: CourseStatusRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission(PermissionEnum.COURSES_UPDATE)),
+    current_user: User = Depends(require_permission(PermissionEnum.COURSES_PUBLISH)),
 ):
     """
     Transition course lifecycle status.
-    Only ADMIN, ACADEMIC_MANAGER, and SUPER_ADMIN can publish or archive.
+    Only ADMIN, ACADEMIC_MANAGER, and SUPER_ADMIN can publish, unpublish, or archive.
+    Enforces that courses must have review_status == 'APPROVED' before transitioning to 'PUBLISHED'.
     """
     if not _has_role(
         current_user,
@@ -446,10 +526,18 @@ async def update_course_status(
         )
 
     course = await _get_course_or_404(course_id, db)
+
+    # Pre-condition for publishing: review_status must be APPROVED
+    if body.status == "PUBLISHED" and course.review_status != "APPROVED":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot publish course with review status '{course.review_status}'. Course must be 'APPROVED' before publication.",
+        )
+
     old_status = course.status
     course.status = body.status
-    course.is_published = body.status == "PUBLISHED"
-    course.is_draft = body.status == "DRAFT"
+    course.is_published = (body.status == "PUBLISHED")
+    course.is_draft = (body.status == "DRAFT")
 
     db.add(AuditLog(
         user_id=current_user.id,
@@ -459,7 +547,167 @@ async def update_course_status(
         payload=f"{old_status} → {body.status}",
     ))
     await db.commit()
-    return {"id": course.id, "status": course.status}
+    return {
+        "id": course.id,
+        "status": course.status,
+        "is_published": course.is_published,
+        "is_draft": course.is_draft,
+        "review_status": course.review_status,
+    }
+
+
+@router.post("/courses/{course_id}/submit-review")
+async def submit_course_for_review(
+    course_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.COURSES_SUBMIT_REVIEW)),
+):
+    """
+    Teacher submits an authored draft course for administrative review.
+    Allowed transitions:
+      - DRAFT -> PENDING_REVIEW
+      - CHANGES_REQUESTED -> PENDING_REVIEW
+    """
+    course = await _get_course_or_404(course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    if course.review_status not in ("DRAFT", "CHANGES_REQUESTED"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot submit course with review status '{course.review_status}'. Only DRAFT or CHANGES_REQUESTED courses can be submitted.",
+        )
+
+    # Server-side completeness validation
+    # 1. Check translations: course must have at least one translation with non-empty title
+    tr_res = await db.execute(
+        select(CourseTranslation).where(CourseTranslation.course_id == course_id)
+    )
+    translations = tr_res.scalars().all()
+    valid_titles = [t.title.strip() for t in translations if t.title and t.title.strip()]
+    if not valid_titles:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Cannot submit course for review: Course must have at least one localized title (Urdu, Arabic, or English).",
+        )
+
+    # 2. Check modules: course must have at least 1 module
+    mod_res = await db.execute(
+        select(Module).where(Module.course_id == course_id)
+    )
+    modules = mod_res.scalars().all()
+    if not modules:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Cannot submit course for review: Course must contain at least one module.",
+        )
+
+    # 3. Check lessons: course must have at least 1 lesson across modules
+    les_res = await db.execute(
+        select(Lesson).join(Module, Lesson.module_id == Module.id).where(Module.course_id == course_id)
+    )
+    lessons = les_res.scalars().all()
+    if not lessons:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Cannot submit course for review: Course must contain at least one lesson.",
+        )
+
+    old_review_status = course.review_status
+    course.review_status = "PENDING_REVIEW"
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="COURSE_SUBMITTED_FOR_REVIEW",
+        resource_type="course",
+        resource_id=course.id,
+        payload=f"{old_review_status} → PENDING_REVIEW",
+    ))
+    await db.commit()
+
+    return {
+        "course_id": course.id,
+        "status": course.status,
+        "review_status": course.review_status,
+        "message": "Course successfully submitted for review.",
+    }
+
+
+@router.post("/courses/{course_id}/review")
+async def review_course(
+    course_id: str,
+    body: CourseReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.COURSES_REVIEW)),
+):
+    """
+    Academic Manager or Admin reviews a course submission.
+    Actions:
+      - APPROVE: sets review_status = 'APPROVED' (does not publish automatically)
+      - REQUEST_CHANGES: sets review_status = 'CHANGES_REQUESTED' and records feedback notes
+    """
+    if not _has_role(current_user, RoleEnum.SUPER_ADMIN, RoleEnum.ADMIN, RoleEnum.ACADEMIC_MANAGER):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admin or Academic Manager roles can review courses.",
+        )
+
+    # Row-level locking for atomic state transition
+    res = await db.execute(
+        select(Course).where(Course.id == course_id).with_for_update()
+    )
+    course = res.scalar_one_or_none()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found.")
+
+    if course.review_status != "PENDING_REVIEW":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot review course in '{course.review_status}' status. Course must be in 'PENDING_REVIEW' state.",
+        )
+
+    now_utc = datetime.now(timezone.utc)
+
+    if body.action == "APPROVE":
+        course.review_status = "APPROVED"
+        course.reviewed_by_id = current_user.id
+        course.reviewed_at = now_utc
+
+        db.add(AuditLog(
+            user_id=current_user.id,
+            action="COURSE_REVIEW_APPROVED",
+            resource_type="course",
+            resource_id=course.id,
+            payload=f"Approved by {current_user.email} (id={current_user.id})",
+        ))
+    elif body.action == "REQUEST_CHANGES":
+        if not body.feedback or not body.feedback.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Review feedback notes are required when requesting changes.",
+            )
+        course.review_status = "CHANGES_REQUESTED"
+        course.review_feedback = body.feedback.strip()
+        course.reviewed_by_id = current_user.id
+        course.reviewed_at = now_utc
+
+        db.add(AuditLog(
+            user_id=current_user.id,
+            action="COURSE_REVIEW_CHANGES_REQUESTED",
+            resource_type="course",
+            resource_id=course.id,
+            payload=f"Changes requested by {current_user.email}: {course.review_feedback}",
+        ))
+
+    await db.commit()
+    return {
+        "course_id": course.id,
+        "status": course.status,
+        "review_status": course.review_status,
+        "review_feedback": course.review_feedback,
+        "reviewed_by_id": course.reviewed_by_id,
+        "reviewed_at": course.reviewed_at.isoformat() if course.reviewed_at else None,
+        "message": f"Course review completed with action '{body.action}'.",
+    }
 
 
 @router.post("/courses/{course_id}/translations", status_code=status.HTTP_201_CREATED)
@@ -606,6 +854,28 @@ async def reorder_modules(
     return {"reordered": len(body.ordered_ids)}
 
 
+@router.delete("/modules/{module_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_module(
+    module_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Delete a module and cascade to its lessons."""
+    module = await _get_module_or_404(module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="MODULE_DELETED",
+        resource_type="module",
+        resource_id=module_id,
+        payload=f"course_id={course.id}",
+    ))
+    await db.delete(module)
+    await db.commit()
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Lesson Endpoints
 # ──────────────────────────────────────────────────────────────────────────────
@@ -729,6 +999,29 @@ async def reorder_lessons(
         )
     await db.commit()
     return {"reordered": len(body.ordered_ids)}
+
+
+@router.delete("/lessons/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_lesson(
+    lesson_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """Delete a lesson and cascade to its resources."""
+    lesson = await _get_lesson_or_404(lesson_id, db)
+    module = await _get_module_or_404(lesson.module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="LESSON_DELETED",
+        resource_type="lesson",
+        resource_id=lesson_id,
+        payload=f"course_id={course.id}, module_id={module.id}",
+    ))
+    await db.delete(lesson)
+    await db.commit()
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -858,7 +1151,7 @@ async def get_teacher_assigned_courses(
 
     assigned_courses = []
     for c in courses:
-        tr_map = {t.locale: t.title for t in c.translations}
+        tr_map = {t.language_code: t.title for t in c.translations}
         total_modules = len(c.modules)
         total_lessons = sum(len(m.lessons) for m in c.modules)
 
@@ -881,6 +1174,10 @@ async def get_teacher_assigned_courses(
             "title_ar": tr_map.get("ar", c.slug),
             "title_en": tr_map.get("en", c.slug),
             "status": c.status,
+            "review_status": c.review_status,
+            "review_feedback": c.review_feedback,
+            "reviewed_by_id": c.reviewed_by_id,
+            "reviewed_at": c.reviewed_at.isoformat() if c.reviewed_at else None,
             "level": c.level,
             "unlock_mode": c.unlock_mode,
             "total_modules": total_modules,

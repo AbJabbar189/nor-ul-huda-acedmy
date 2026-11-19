@@ -79,11 +79,13 @@ async def _create_test_course_hierarchy(
     status: str = "PUBLISHED",
     unlock_mode: str = "FLEXIBLE",
     instructor_id: str | None = None,
+    review_status: str | None = None,
 ) -> tuple[Course, Module, Lesson, Lesson]:
     """
     Creates a course with 1 module and 2 lessons (Lesson 1 and Lesson 2).
     Lesson 1 order=0, Lesson 2 order=1.
     """
+    effective_review_status = review_status or ("APPROVED" if status == "PUBLISHED" else "DRAFT")
     course = Course(
         slug=slug,
         status=status,
@@ -92,6 +94,7 @@ async def _create_test_course_hierarchy(
         is_draft=(status == "DRAFT"),
         instructor_id=instructor_id,
         level="Foundational",
+        review_status=effective_review_status,
     )
     db.add(course)
     await db.flush()
@@ -509,9 +512,9 @@ async def test_teacher_cross_course_isolation(db_session: AsyncSession):
         db_session, "teacher2@test.com", RoleEnum.TEACHER
     )
 
-    # Course A assigned to Teacher 1
+    # Course A assigned to Teacher 1 (in DRAFT status)
     courseA, modA, lA1, lA2 = await _create_test_course_hierarchy(
-        db_session, "course-assigned-t1", instructor_id=t1.id
+        db_session, "course-assigned-t1", status="DRAFT", instructor_id=t1.id
     )
 
     transport = ASGITransport(app=app)
@@ -2471,6 +2474,481 @@ async def test_youtube_provider_restrictions_and_video_ticket_cache_control(db_s
         )
         assert res_paid_cf.status_code == 200
         assert res_paid_cf.headers.get("Cache-Control") == "no-store, private"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Stage 6.4.1: Teacher Course Authoring, RBAC, Review Submission & Approval
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_teacher_course_creation_isolation_and_field_forcing(db_session: AsyncSession):
+    """
+    Teacher can create course draft.
+    Backend forces instructor_id to current_user.id, status="DRAFT", review_status="DRAFT".
+    Teacher cannot force status="PUBLISHED" or assign to another instructor.
+    """
+    teacher1, t1_token = await _create_test_user(db_session, "t1_author@test.com", RoleEnum.TEACHER)
+    teacher2, t2_token = await _create_test_user(db_session, "t2_target@test.com", RoleEnum.TEACHER)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Teacher attempts to create a PUBLISHED course assigned to teacher2
+        payload = {
+            "title_ur": "نیا کورس",
+            "title_ar": "دورة جديدة",
+            "title_en": "Teacher Draft Course",
+            "slug": "teacher-draft-course",
+            "instructor_id": teacher2.id,
+            "status": "PUBLISHED",
+            "level": "Foundational",
+            "unlock_mode": "FLEXIBLE",
+        }
+        res = await client.post(
+            "/api/v1/lms/admin/courses",
+            json=payload,
+            headers={"Authorization": f"Bearer {t1_token}"},
+        )
+        assert res.status_code == 201
+        data = res.json()
+
+        # Verify forced fields in response
+        assert data["slug"] == "teacher-draft-course"
+        assert data["status"] == "DRAFT"
+        assert data["is_draft"] is True
+        assert data["is_published"] is False
+        assert data["instructor_id"] == teacher1.id  # Overridden from teacher2 to teacher1
+        assert data["review_status"] == "DRAFT"
+
+
+@pytest.mark.asyncio
+async def test_admin_and_academic_manager_course_creation_flexibility(db_session: AsyncSession):
+    """
+    Admin and Academic Manager can assign any instructor upon course creation.
+    """
+    admin, admin_token = await _create_test_user(db_session, "admin_creator@test.com", RoleEnum.ADMIN)
+    ac_mgr, ac_token = await _create_test_user(db_session, "acmgr_creator@test.com", RoleEnum.ACADEMIC_MANAGER)
+    teacher, _ = await _create_test_user(db_session, "assigned_teacher@test.com", RoleEnum.TEACHER)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Admin assigns teacher
+        res_admin = await client.post(
+            "/api/v1/lms/admin/courses",
+            json={
+                "title_ur": "کورس ایڈمن",
+                "title_en": "Admin Course",
+                "slug": "admin-created-course",
+                "instructor_id": teacher.id,
+                "status": "DRAFT",
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert res_admin.status_code == 201
+        assert res_admin.json()["instructor_id"] == teacher.id
+
+        # Academic Manager assigns teacher
+        res_ac = await client.post(
+            "/api/v1/lms/admin/courses",
+            json={
+                "title_ur": "کورس مدیر",
+                "title_en": "Academic Manager Course",
+                "slug": "acmgr-created-course",
+                "instructor_id": teacher.id,
+                "status": "DRAFT",
+            },
+            headers={"Authorization": f"Bearer {ac_token}"},
+        )
+        assert res_ac.status_code == 201
+        assert res_ac.json()["instructor_id"] == teacher.id
+
+
+@pytest.mark.asyncio
+async def test_teacher_editing_guards_across_review_and_course_lifecycle(db_session: AsyncSession):
+    """
+    Teacher can edit ONLY when course.status == 'DRAFT' and course.review_status in ('DRAFT', 'CHANGES_REQUESTED').
+    Teacher receives 403 when review_status is PENDING_REVIEW or APPROVED,
+    or when status is PUBLISHED, UNPUBLISHED, or ARCHIVED.
+    """
+    teacher, token = await _create_test_user(db_session, "t_guard@test.com", RoleEnum.TEACHER)
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "t-guard-course", status="DRAFT", instructor_id=teacher.id, review_status="DRAFT"
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. State: DRAFT / DRAFT -> Teacher can edit metadata, module, lesson
+        res = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Advanced"}, headers=headers)
+        assert res.status_code == 200
+
+        res_mod = await client.put(f"/api/v1/lms/admin/modules/{module.id}", json={"title_en": "Mod Updated"}, headers=headers)
+        assert res_mod.status_code == 200
+
+        # 2. State: DRAFT / PENDING_REVIEW -> Teacher is locked (403 Forbidden)
+        course.review_status = "PENDING_REVIEW"
+        await db_session.flush()
+
+        res_lock_meta = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Foundational"}, headers=headers)
+        assert res_lock_meta.status_code == 403
+        assert "edits are only permitted in draft or changes_requested states" in res_lock_meta.json()["detail"].lower()
+
+        res_lock_mod = await client.put(f"/api/v1/lms/admin/modules/{module.id}", json={"title_en": "Locked Mod"}, headers=headers)
+        assert res_lock_mod.status_code == 403
+
+        res_lock_les = await client.put(f"/api/v1/lms/admin/lessons/{l1.id}", json={"title_en": "Locked Lesson"}, headers=headers)
+        assert res_lock_les.status_code == 403
+
+        # 3. State: DRAFT / APPROVED -> Teacher cannot edit (403 Forbidden)
+        course.review_status = "APPROVED"
+        await db_session.flush()
+
+        res_lock_app = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Intermediate"}, headers=headers)
+        assert res_lock_app.status_code == 403
+
+        # 4. State: DRAFT / CHANGES_REQUESTED -> Teacher can edit again (200 OK)
+        course.review_status = "CHANGES_REQUESTED"
+        course.review_feedback = "Please add more exercises."
+        await db_session.flush()
+
+        res_re_edit = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Foundational"}, headers=headers)
+        assert res_re_edit.status_code == 200
+
+        # 5. State: PUBLISHED / APPROVED -> Teacher cannot edit (403 Forbidden)
+        course.status = "PUBLISHED"
+        course.is_published = True
+        course.is_draft = False
+        course.review_status = "APPROVED"
+        await db_session.flush()
+
+        res_lock_pub = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Intermediate"}, headers=headers)
+        assert res_lock_pub.status_code == 403
+
+        # 6. State: ARCHIVED -> Teacher cannot edit (403 Forbidden)
+        course.status = "ARCHIVED"
+        course.review_status = "DRAFT"
+        await db_session.flush()
+
+        res_lock_arch = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Intermediate"}, headers=headers)
+        assert res_lock_arch.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_review_submission_completeness_validation(db_session: AsyncSession):
+    """
+    Review submission requires:
+    - At least one title/translation
+    - At least one module
+    - At least one lesson across modules
+    Missing any of these returns 422 Unprocessable Entity.
+    """
+    teacher, token = await _create_test_user(db_session, "t_submit_val@test.com", RoleEnum.TEACHER)
+
+    # Empty course without modules or lessons or translations
+    empty_course = Course(
+        slug="empty-course-val",
+        status="DRAFT",
+        is_draft=True,
+        is_published=False,
+        instructor_id=teacher.id,
+        level="Foundational",
+        review_status="DRAFT",
+    )
+    db_session.add(empty_course)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Attempt to submit empty course -> 422 (no translations)
+        res_empty = await client.post(f"/api/v1/lms/admin/courses/{empty_course.id}/submit-review", headers=headers)
+        assert res_empty.status_code == 422
+        assert "title" in res_empty.json()["detail"].lower()
+
+        # Add translation
+        tr = CourseTranslation(course_id=empty_course.id, language_code="en", title="Empty Course")
+        db_session.add(tr)
+        await db_session.flush()
+
+        # Attempt to submit -> 422 (no modules)
+        res_no_mods = await client.post(f"/api/v1/lms/admin/courses/{empty_course.id}/submit-review", headers=headers)
+        assert res_no_mods.status_code == 422
+        assert "module" in res_no_mods.json()["detail"].lower()
+
+        # Add module without lessons
+        mod = Module(
+            course_id=empty_course.id,
+            order_index=0,
+            title_ur="ماڈیول",
+            title_ar="الوحدة",
+            title_en="Module Without Lessons",
+        )
+        db_session.add(mod)
+        await db_session.flush()
+
+        # Attempt to submit -> 422 (no lessons)
+        res_no_les = await client.post(f"/api/v1/lms/admin/courses/{empty_course.id}/submit-review", headers=headers)
+        assert res_no_les.status_code == 422
+        assert "lesson" in res_no_les.json()["detail"].lower()
+
+        # Add lesson -> submission succeeds -> 200 OK
+        les = Lesson(
+            module_id=mod.id,
+            order_index=0,
+            title_ur="سبق",
+            title_ar="الدرس",
+            title_en="First Lesson",
+            lesson_type="TEXT",
+            content_en="Hello",
+        )
+        db_session.add(les)
+        await db_session.flush()
+
+        res_ok = await client.post(f"/api/v1/lms/admin/courses/{empty_course.id}/submit-review", headers=headers)
+        assert res_ok.status_code == 200
+        data = res_ok.json()
+        assert data["review_status"] == "PENDING_REVIEW"
+
+        # Cannot submit again while PENDING_REVIEW -> 403 Forbidden (locked from modifications)
+        res_dup = await client.post(f"/api/v1/lms/admin/courses/{empty_course.id}/submit-review", headers=headers)
+        assert res_dup.status_code == 403
+        assert "edits are only permitted in draft or changes_requested states" in res_dup.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_full_administrative_review_and_approval_workflow(db_session: AsyncSession):
+    """
+    Complete end-to-end review lifecycle:
+    1. Teacher creates draft, adds modules and lessons.
+    2. Teacher submits for review -> PENDING_REVIEW.
+    3. Teacher is locked from edits.
+    4. Teacher cannot review their own course (403 Forbidden).
+    5. Academic Manager requests changes with feedback -> CHANGES_REQUESTED.
+    6. Teacher can edit course again.
+    7. Teacher resubmits -> PENDING_REVIEW.
+    8. Admin approves course -> APPROVED.
+    9. Course is NOT automatically published (remains status='DRAFT').
+    10. Only COURSES_PUBLISH permission can publish the approved course.
+    """
+    teacher, t_token = await _create_test_user(db_session, "t_workflow@test.com", RoleEnum.TEACHER)
+    ac_mgr, ac_token = await _create_test_user(db_session, "acmgr_reviewer@test.com", RoleEnum.ACADEMIC_MANAGER)
+    admin, admin_token = await _create_test_user(db_session, "admin_publisher@test.com", RoleEnum.ADMIN)
+
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "workflow-course", status="DRAFT", instructor_id=teacher.id, review_status="DRAFT"
+    )
+    tr = CourseTranslation(course_id=course.id, language_code="en", title="Workflow Course")
+    db_session.add(tr)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        t_headers = {"Authorization": f"Bearer {t_token}"}
+        ac_headers = {"Authorization": f"Bearer {ac_token}"}
+        admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+        # Step 1: Teacher submits course for review
+        res_sub = await client.post(f"/api/v1/lms/admin/courses/{course.id}/submit-review", headers=t_headers)
+        assert res_sub.status_code == 200
+        assert res_sub.json()["review_status"] == "PENDING_REVIEW"
+
+        # Step 2: Teacher attempts to edit -> 403 Forbidden (locked)
+        res_edit_locked = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Intermediate"}, headers=t_headers)
+        assert res_edit_locked.status_code == 403
+
+        # Step 3: Teacher attempts to review their own course -> 403 Forbidden
+        res_t_rev = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "APPROVE"},
+            headers=t_headers,
+        )
+        assert res_t_rev.status_code == 403
+
+        # Step 4: Academic Manager requests changes without feedback -> 422 Unprocessable Entity
+        res_empty_fb = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "REQUEST_CHANGES", "feedback": "   "},
+            headers=ac_headers,
+        )
+        assert res_empty_fb.status_code == 422
+        assert "feedback" in res_empty_fb.json()["detail"].lower()
+
+        # Step 5: Academic Manager requests changes with valid feedback -> 200 OK
+        res_req_chg = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "REQUEST_CHANGES", "feedback": "Please add audio recitation notes to Lesson 1."},
+            headers=ac_headers,
+        )
+        assert res_req_chg.status_code == 200
+        data_chg = res_req_chg.json()
+        assert data_chg["review_status"] == "CHANGES_REQUESTED"
+        assert data_chg["review_feedback"] == "Please add audio recitation notes to Lesson 1."
+        assert data_chg["reviewed_by_id"] == ac_mgr.id
+        assert data_chg["reviewed_at"] is not None
+
+        # Step 6: Teacher can edit again after changes requested
+        res_t_edit = await client.put(f"/api/v1/lms/admin/courses/{course.id}", json={"level": "Advanced"}, headers=t_headers)
+        assert res_t_edit.status_code == 200
+
+        # Step 7: Teacher resubmits for review -> PENDING_REVIEW
+        res_resub = await client.post(f"/api/v1/lms/admin/courses/{course.id}/submit-review", headers=t_headers)
+        assert res_resub.status_code == 200
+        assert res_resub.json()["review_status"] == "PENDING_REVIEW"
+
+        # Step 8: Admin approves the course -> APPROVED
+        res_appr = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/review",
+            json={"action": "APPROVE"},
+            headers=admin_headers,
+        )
+        assert res_appr.status_code == 200
+        data_appr = res_appr.json()
+        assert data_appr["review_status"] == "APPROVED"
+        assert data_appr["reviewed_by_id"] == admin.id
+        assert data_appr["reviewed_at"] is not None
+
+        # Confirm course is NOT automatically published
+        res_detail = await client.get(f"/api/v1/lms/admin/courses/{course.id}", headers=admin_headers)
+        assert res_detail.status_code == 200
+        assert res_detail.json()["status"] == "DRAFT"
+        assert res_detail.json()["is_published"] is False
+        assert res_detail.json()["review_status"] == "APPROVED"
+
+        # Step 9: Teacher attempts to publish the approved course -> 403 Forbidden
+        res_t_pub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers=t_headers,
+        )
+        assert res_t_pub.status_code == 403
+
+        # Step 10: Admin publishes the course -> 200 OK
+        res_admin_pub = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers=admin_headers,
+        )
+        assert res_admin_pub.status_code == 200
+        assert res_admin_pub.json()["status"] == "PUBLISHED"
+        assert res_admin_pub.json()["is_published"] is True
+        assert res_admin_pub.json()["is_draft"] is False
+
+
+@pytest.mark.asyncio
+async def test_publishing_unapproved_course_is_strictly_rejected(db_session: AsyncSession):
+    """
+    Admin cannot publish a course whose review_status is not APPROVED.
+    """
+    admin, admin_token = await _create_test_user(db_session, "admin_strict_pub@test.com", RoleEnum.ADMIN)
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "unapproved-pub-test", status="DRAFT", review_status="DRAFT"
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Attempt to publish DRAFT review status -> 400 Bad Request
+        res = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert res.status_code == 400
+        assert "must be 'approved' before publication" in res.json()["detail"].lower()
+
+        # Attempt to publish PENDING_REVIEW -> 400 Bad Request
+        course.review_status = "PENDING_REVIEW"
+        await db_session.flush()
+
+        res_pend = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/status",
+            json={"status": "PUBLISHED"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert res_pend.status_code == 400
+        assert "must be 'approved' before publication" in res_pend.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_module_and_lesson_deletion_endpoints(db_session: AsyncSession):
+    """
+    Teacher can delete modules and lessons from their draft course.
+    Unassigned teacher receives 403.
+    """
+    t1, token1 = await _create_test_user(db_session, "t_del_owner@test.com", RoleEnum.TEACHER)
+    t2, token2 = await _create_test_user(db_session, "t_del_intruder@test.com", RoleEnum.TEACHER)
+
+    course, module, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "del-test-course", status="DRAFT", instructor_id=t1.id, review_status="DRAFT"
+    )
+
+    # Add a second module to test module deletion without interfering with module 1
+    module2 = Module(
+        course_id=course.id,
+        order_index=1,
+        title_ur="ماڈیول ۲",
+        title_ar="الوحدة الثانية",
+        title_en="Module 2",
+    )
+    db_session.add(module2)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Intruder attempts to delete lesson -> 403
+        res_intruder_les = await client.delete(
+            f"/api/v1/lms/admin/lessons/{l1.id}",
+            headers={"Authorization": f"Bearer {token2}"},
+        )
+        assert res_intruder_les.status_code == 403
+
+        # Intruder attempts to delete module -> 403
+        res_intruder_mod = await client.delete(
+            f"/api/v1/lms/admin/modules/{module2.id}",
+            headers={"Authorization": f"Bearer {token2}"},
+        )
+        assert res_intruder_mod.status_code == 403
+
+        # Owner deletes lesson -> 204 No Content
+        res_owner_les = await client.delete(
+            f"/api/v1/lms/admin/lessons/{l1.id}",
+            headers={"Authorization": f"Bearer {token1}"},
+        )
+        assert res_owner_les.status_code == 204
+
+        # Owner deletes second module -> 204 No Content
+        res_owner_mod = await client.delete(
+            f"/api/v1/lms/admin/modules/{module2.id}",
+            headers={"Authorization": f"Bearer {token1}"},
+        )
+        assert res_owner_mod.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_assigned_courses_includes_review_workflow_metadata(db_session: AsyncSession):
+    """
+    GET /assigned-courses includes review_status, review_feedback, reviewed_by_id, reviewed_at.
+    """
+    teacher, token = await _create_test_user(db_session, "t_assigned_meta@test.com", RoleEnum.TEACHER)
+    course, mod, l1, l2 = await _create_test_course_hierarchy(
+        db_session, "assigned-meta-course", status="DRAFT", instructor_id=teacher.id, review_status="CHANGES_REQUESTED"
+    )
+    course.review_feedback = "Need more quiz questions."
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.get(
+            "/api/v1/lms/admin/assigned-courses",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        courses = res.json()
+        assert len(courses) >= 1
+        matched = next((c for c in courses if c["course_id"] == course.id), None)
+        assert matched is not None
+        assert matched["review_status"] == "CHANGES_REQUESTED"
+        assert matched["review_feedback"] == "Need more quiz questions."
 
 
 

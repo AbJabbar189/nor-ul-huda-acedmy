@@ -1,8 +1,10 @@
 import uuid
+from datetime import datetime
 from typing import List, Optional
 from sqlalchemy import (
     Boolean,
     Column,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -105,6 +107,31 @@ class Course(Base, TimestampMixin):
         String(20),
         default="FLEXIBLE",
         nullable=False,
+    )
+    # Stage 6.4: Course Review & Publishing Workflow
+    review_status: Mapped[str] = mapped_column(
+        String(30),
+        default="DRAFT",
+        nullable=False,
+        index=True,
+    )
+    review_feedback: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    reviewed_by_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    reviewer: Mapped[Optional["User"]] = relationship(
+        "User",
+        foreign_keys=[reviewed_by_id],
+        lazy="selectin",
     )
 
     # Relationships
