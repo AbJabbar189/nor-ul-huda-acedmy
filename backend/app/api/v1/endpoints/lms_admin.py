@@ -282,6 +282,58 @@ def _assert_course_edit_access(user: User, course: Course) -> None:
     )
 
 
+def _assert_course_lesson_read_access(user: User, course: Course) -> None:
+    """
+    Verify authoring read access for a course lesson.
+    Super Admins, Admins, Academic Managers, and Content Managers have read access across courses.
+    Teachers can ONLY read lessons for courses where:
+      They are the assigned instructor (course.instructor_id == user.id)
+    Unauthorized teachers or users lacking sufficient roles are rejected with 403 Forbidden.
+    """
+    user_roles = {ur.role.name for ur in user.user_roles}
+    if (
+        RoleEnum.SUPER_ADMIN.value in user_roles
+        or RoleEnum.ADMIN.value in user_roles
+        or RoleEnum.ACADEMIC_MANAGER.value in user_roles
+        or RoleEnum.CONTENT_MANAGER.value in user_roles
+    ):
+        return
+
+    if RoleEnum.TEACHER.value in user_roles:
+        if course.instructor_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Teachers can only view lessons for their own assigned courses.",
+            )
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Insufficient permissions to view this lesson.",
+    )
+
+
+def _is_course_editable_by_user(user: User, course: Course) -> bool:
+    """Check if the user currently has permission to edit lessons in the given course."""
+    user_roles = {ur.role.name for ur in user.user_roles}
+    if (
+        RoleEnum.SUPER_ADMIN.value in user_roles
+        or RoleEnum.ADMIN.value in user_roles
+        or RoleEnum.ACADEMIC_MANAGER.value in user_roles
+        or RoleEnum.CONTENT_MANAGER.value in user_roles
+    ):
+        return True
+
+    if RoleEnum.TEACHER.value in user_roles:
+        return (
+            course.instructor_id == user.id
+            and course.status == "DRAFT"
+            and course.review_status in ("DRAFT", "CHANGES_REQUESTED")
+        )
+
+    return False
+
+
 async def _get_course_or_404(course_id: str, db: AsyncSession) -> Course:
     result = await db.execute(select(Course).where(Course.id == course_id))
     course = result.scalar_one_or_none()
@@ -956,6 +1008,79 @@ async def create_lesson(
     ))
     await db.commit()
     return {"id": lesson.id, "order_index": lesson.order_index, "lesson_type": lesson.lesson_type}
+
+
+@router.get("/lessons/{lesson_id}")
+async def get_admin_lesson_detail(
+    lesson_id: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """
+    Get lesson authoring metadata required by the Teacher / Admin Lesson Editor.
+    Includes full multilingual content, video configurations, prerequisite IDs,
+    editability status, and attached resource metadata (without exposing server storage paths).
+    """
+    response.headers["Cache-Control"] = "no-store, private"
+
+    result = await db.execute(
+        select(Lesson)
+        .options(
+            selectinload(Lesson.module).selectinload(Module.course),
+            selectinload(Lesson.resources),
+        )
+        .where(Lesson.id == lesson_id)
+    )
+    lesson = result.scalar_one_or_none()
+    if not lesson or not lesson.module or not lesson.module.course:
+        raise HTTPException(status_code=404, detail="Lesson not found.")
+
+    course = lesson.module.course
+    _assert_course_lesson_read_access(current_user, course)
+
+    is_editable = _is_course_editable_by_user(current_user, course)
+
+    resources_data = [
+        {
+            "id": r.id,
+            "lesson_id": r.lesson_id,
+            "title": r.title,
+            "file_type": r.file_type,
+            "file_size_bytes": r.file_size_bytes,
+            "is_protected": r.is_protected,
+            "download_count": r.download_count,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in sorted(
+            lesson.resources,
+            key=lambda res: res.created_at.timestamp() if res.created_at else 0.0,
+        )
+    ]
+
+    return {
+        "id": lesson.id,
+        "module_id": lesson.module_id,
+        "course_id": course.id,
+        "order_index": lesson.order_index,
+        "title_ur": lesson.title_ur,
+        "title_ar": lesson.title_ar,
+        "title_en": lesson.title_en,
+        "lesson_type": lesson.lesson_type,
+        "is_published": lesson.is_published,
+        "is_free_preview": lesson.is_free_preview,
+        "duration_seconds": lesson.duration_seconds,
+        "video_provider": lesson.video_provider,
+        "video_id": lesson.video_id,
+        "content_ur": lesson.content_ur,
+        "content_ar": lesson.content_ar,
+        "content_en": lesson.content_en,
+        "prerequisite_lesson_id": lesson.prerequisite_lesson_id,
+        "is_editable": is_editable,
+        "created_at": lesson.created_at.isoformat() if lesson.created_at else None,
+        "updated_at": lesson.updated_at.isoformat() if lesson.updated_at else None,
+        "resources": resources_data,
+    }
 
 
 @router.put("/lessons/{lesson_id}")

@@ -3264,6 +3264,577 @@ async def test_audit_log_records_created_and_unauthorized_prevented(db_session: 
         assert "PUBLISHED" in log_status.payload
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Stage 6.4.3.1 — Curriculum Management & Lesson Authoring Tests
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_teacher_module_and_lesson_crud_own_course(
+    db_session: AsyncSession,
+):
+    """
+    Teacher can create and update modules and lessons in their own editable draft course.
+    """
+    teacher, teacher_token = await _create_test_user(
+        db_session, "teacher_author_crud@test.com", RoleEnum.TEACHER, "Teacher Author"
+    )
+    headers = {"Authorization": f"Bearer {teacher_token}"}
+
+    course = Course(
+        slug="teacher-crud-course",
+        status="DRAFT",
+        is_draft=True,
+        is_published=False,
+        instructor_id=teacher.id,
+        level="Foundational",
+        review_status="DRAFT",
+    )
+    db_session.add(course)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Teacher creates module
+        mod_res = await client.post(
+            f"/api/v1/lms/admin/courses/{course.id}/modules",
+            json={
+                "title_ur": "ماڈیول ۱",
+                "title_ar": "الوحدة الأولى",
+                "title_en": "Module 1",
+                "order_index": 0,
+            },
+            headers=headers,
+        )
+        assert mod_res.status_code == 201
+        module_id = mod_res.json()["id"]
+
+        # 2. Teacher updates module
+        mod_upd = await client.put(
+            f"/api/v1/lms/admin/modules/{module_id}",
+            json={"title_en": "Module 1 - Foundations"},
+            headers=headers,
+        )
+        assert mod_upd.status_code == 200
+
+        # 3. Teacher creates lesson
+        les_res = await client.post(
+            f"/api/v1/lms/admin/modules/{module_id}/lessons",
+            json={
+                "title_ur": "سبق ۱",
+                "title_ar": "الدرس الأول",
+                "title_en": "Lesson 1",
+                "lesson_type": "VIDEO",
+                "is_free_preview": False,
+                "video_provider": "bunny",
+                "video_id": "bunny-vid-12345",
+                "duration_seconds": 600,
+                "content_ur": "اردو متن",
+                "content_ar": "نص عربي",
+                "content_en": "English content notes",
+            },
+            headers=headers,
+        )
+        assert les_res.status_code == 201
+        lesson_id = les_res.json()["id"]
+
+        # 4. Teacher updates lesson
+        les_upd = await client.put(
+            f"/api/v1/lms/admin/lessons/{lesson_id}",
+            json={
+                "title_en": "Lesson 1 - Introduction Updated",
+                "duration_seconds": 720,
+            },
+            headers=headers,
+        )
+        assert les_upd.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_teacher_module_and_lesson_atomic_reordering(
+    db_session: AsyncSession,
+):
+    """
+    Teacher can atomically reorder modules and lessons within their own course.
+    Duplicate or foreign IDs are rejected with 400 Bad Request.
+    """
+    teacher, teacher_token = await _create_test_user(
+        db_session, "teacher_reorder@test.com", RoleEnum.TEACHER, "Teacher Reorder"
+    )
+    headers = {"Authorization": f"Bearer {teacher_token}"}
+
+    course = Course(
+        slug="teacher-reorder-course",
+        status="DRAFT",
+        is_draft=True,
+        is_published=False,
+        instructor_id=teacher.id,
+        level="Foundational",
+        review_status="DRAFT",
+    )
+    db_session.add(course)
+    await db_session.flush()
+
+    # Create 3 modules
+    m1 = Module(course_id=course.id, order_index=0, title_ur="م1", title_ar="و1", title_en="M1")
+    m2 = Module(course_id=course.id, order_index=1, title_ur="م2", title_ar="و2", title_en="M2")
+    m3 = Module(course_id=course.id, order_index=2, title_ur="م3", title_ar="و3", title_en="M3")
+    db_session.add_all([m1, m2, m3])
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Reorder modules: [m3, m1, m2]
+        reorder_res = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/modules/reorder",
+            json={"ordered_ids": [m3.id, m1.id, m2.id]},
+            headers=headers,
+        )
+        assert reorder_res.status_code == 200
+        assert reorder_res.json()["reordered"] == 3
+
+        await db_session.refresh(m1)
+        await db_session.refresh(m2)
+        await db_session.refresh(m3)
+        assert m3.order_index == 0
+        assert m1.order_index == 1
+        assert m2.order_index == 2
+
+        # Reorder validation: duplicate IDs rejected
+        dup_res = await client.patch(
+            f"/api/v1/lms/admin/courses/{course.id}/modules/reorder",
+            json={"ordered_ids": [m1.id, m1.id, m2.id]},
+            headers=headers,
+        )
+        assert dup_res.status_code == 400
+
+        # Create 3 lessons in m1
+        l1 = Lesson(module_id=m1.id, order_index=0, title_ur="س1", title_ar="د1", title_en="L1", lesson_type="TEXT")
+        l2 = Lesson(module_id=m1.id, order_index=1, title_ur="س2", title_ar="د2", title_en="L2", lesson_type="TEXT")
+        l3 = Lesson(module_id=m1.id, order_index=2, title_ur="س3", title_ar="د3", title_en="L3", lesson_type="TEXT")
+        db_session.add_all([l1, l2, l3])
+        await db_session.flush()
+
+        # Reorder lessons: [l2, l3, l1]
+        les_reorder_res = await client.patch(
+            f"/api/v1/lms/admin/modules/{m1.id}/lessons/reorder",
+            json={"ordered_ids": [l2.id, l3.id, l1.id]},
+            headers=headers,
+        )
+        assert les_reorder_res.status_code == 200
+        assert les_reorder_res.json()["reordered"] == 3
+
+        await db_session.refresh(l1)
+        await db_session.refresh(l2)
+        await db_session.refresh(l3)
+        assert l2.order_index == 0
+        assert l3.order_index == 1
+        assert l1.order_index == 2
+
+
+@pytest.mark.asyncio
+async def test_unauthorized_teacher_cross_course_curriculum_access_blocked(
+    db_session: AsyncSession,
+):
+    """
+    Unauthorized teacher attempting to read or mutate another teacher's curriculum is rejected with 403.
+    """
+    teacher_a, token_a = await _create_test_user(
+        db_session, "teacher_a_curr@test.com", RoleEnum.TEACHER, "Teacher A"
+    )
+    teacher_b, token_b = await _create_test_user(
+        db_session, "teacher_b_curr@test.com", RoleEnum.TEACHER, "Teacher B"
+    )
+    headers_b = {"Authorization": f"Bearer {token_b}"}
+
+    # Course owned by Teacher A
+    course_a, mod_a, les_1, les_2 = await _create_test_course_hierarchy(
+        db_session,
+        slug="course-teacher-a-curr",
+        status="DRAFT",
+        instructor_id=teacher_a.id,
+        review_status="DRAFT",
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Teacher B tries to GET Teacher A's lesson authoring detail -> 403
+        get_res = await client.get(
+            f"/api/v1/lms/admin/lessons/{les_1.id}",
+            headers=headers_b,
+        )
+        assert get_res.status_code == 403
+        assert "assigned courses" in get_res.json()["detail"]
+
+        # 2. Teacher B tries to mutate Teacher A's lesson -> 403
+        put_res = await client.put(
+            f"/api/v1/lms/admin/lessons/{les_1.id}",
+            json={"title_en": "Hijacked Title"},
+            headers=headers_b,
+        )
+        assert put_res.status_code == 403
+
+        # 3. Teacher B tries to delete Teacher A's lesson -> 403
+        del_res = await client.delete(
+            f"/api/v1/lms/admin/lessons/{les_1.id}",
+            headers=headers_b,
+        )
+        assert del_res.status_code == 403
+
+        # 4. Teacher B tries to create lesson in Teacher A's module -> 403
+        post_les_res = await client.post(
+            f"/api/v1/lms/admin/modules/{mod_a.id}/lessons",
+            json={
+                "title_ur": "سبق",
+                "title_ar": "درس",
+                "title_en": "Unauthorized Lesson",
+                "lesson_type": "TEXT",
+            },
+            headers=headers_b,
+        )
+        assert post_les_res.status_code == 403
+
+        # 5. Teacher B tries to create module in Teacher A's course -> 403
+        post_mod_res = await client.post(
+            f"/api/v1/lms/admin/courses/{course_a.id}/modules",
+            json={"title_ur": "م", "title_ar": "و", "title_en": "Unauthorized Mod"},
+            headers=headers_b,
+        )
+        assert post_mod_res.status_code == 403
+
+        # 6. Teacher B tries to reorder Teacher A's modules -> 403
+        reorder_res = await client.patch(
+            f"/api/v1/lms/admin/courses/{course_a.id}/modules/reorder",
+            json={"ordered_ids": [mod_a.id]},
+            headers=headers_b,
+        )
+        assert reorder_res.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_teacher_mutations_blocked_across_locked_course_states(
+    db_session: AsyncSession,
+):
+    """
+    Curriculum mutations (modules/lessons create, update, delete, reorder) are strictly blocked
+    for courses in PENDING_REVIEW, APPROVED, PUBLISHED, UNPUBLISHED, and ARCHIVED states.
+    """
+    teacher, teacher_token = await _create_test_user(
+        db_session, "teacher_locked_curr@test.com", RoleEnum.TEACHER, "Teacher Locked"
+    )
+    headers = {"Authorization": f"Bearer {teacher_token}"}
+
+    locked_states = [
+        ("DRAFT", "PENDING_REVIEW"),
+        ("DRAFT", "APPROVED"),
+        ("PUBLISHED", "APPROVED"),
+        ("UNPUBLISHED", "APPROVED"),
+        ("ARCHIVED", "APPROVED"),
+    ]
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for status_val, review_status_val in locked_states:
+            course, module, lesson, _ = await _create_test_course_hierarchy(
+                db_session,
+                slug=f"locked-course-{status_val.lower()}-{review_status_val.lower()}",
+                status=status_val,
+                instructor_id=teacher.id,
+                review_status=review_status_val,
+            )
+
+            # 1. Module create blocked
+            r1 = await client.post(
+                f"/api/v1/lms/admin/courses/{course.id}/modules",
+                json={"title_ur": "م", "title_ar": "و", "title_en": "M"},
+                headers=headers,
+            )
+            assert r1.status_code == 403, f"Failed on {status_val}/{review_status_val}"
+
+            # 2. Module update blocked
+            r2 = await client.put(
+                f"/api/v1/lms/admin/modules/{module.id}",
+                json={"title_en": "M updated"},
+                headers=headers,
+            )
+            assert r2.status_code == 403, f"Failed on {status_val}/{review_status_val}"
+
+            # 3. Lesson create blocked
+            r3 = await client.post(
+                f"/api/v1/lms/admin/modules/{module.id}/lessons",
+                json={"title_ur": "س", "title_ar": "د", "title_en": "L", "lesson_type": "TEXT"},
+                headers=headers,
+            )
+            assert r3.status_code == 403, f"Failed on {status_val}/{review_status_val}"
+
+            # 4. Lesson update blocked
+            r4 = await client.put(
+                f"/api/v1/lms/admin/lessons/{lesson.id}",
+                json={"title_en": "L updated"},
+                headers=headers,
+            )
+            assert r4.status_code == 403, f"Failed on {status_val}/{review_status_val}"
+
+            # 5. Lesson delete blocked
+            r5 = await client.delete(
+                f"/api/v1/lms/admin/lessons/{lesson.id}",
+                headers=headers,
+            )
+            assert r5.status_code == 403, f"Failed on {status_val}/{review_status_val}"
+
+            # 6. Module reorder blocked
+            r6 = await client.patch(
+                f"/api/v1/lms/admin/courses/{course.id}/modules/reorder",
+                json={"ordered_ids": [module.id]},
+                headers=headers,
+            )
+            assert r6.status_code == 403, f"Failed on {status_val}/{review_status_val}"
+
+            # Verify teacher CAN still read their lesson authoring metadata, but is_editable is False!
+            r_detail = await client.get(
+                f"/api/v1/lms/admin/lessons/{lesson.id}",
+                headers=headers,
+            )
+            assert r_detail.status_code == 200
+            assert r_detail.json()["is_editable"] is False
+
+
+@pytest.mark.asyncio
+async def test_admin_and_academic_manager_curriculum_management_flexibility(
+    db_session: AsyncSession,
+):
+    """
+    Super Admin, Admin, and Academic Manager can manage modules/lessons across any course,
+    regardless of instructor assignment.
+    """
+    teacher, _ = await _create_test_user(
+        db_session, "assigned_teacher_mgr@test.com", RoleEnum.TEACHER, "Assigned Teacher"
+    )
+    admin, admin_token = await _create_test_user(
+        db_session, "admin_curr_mgr@test.com", RoleEnum.ADMIN, "Admin Manager"
+    )
+    acad_mgr, acad_token = await _create_test_user(
+        db_session, "acad_curr_mgr@test.com", RoleEnum.ACADEMIC_MANAGER, "Acad Manager"
+    )
+
+    course, module, lesson, _ = await _create_test_course_hierarchy(
+        db_session,
+        slug="course-admin-flexibility",
+        status="DRAFT",
+        instructor_id=teacher.id,
+        review_status="DRAFT",
+    )
+
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    acad_headers = {"Authorization": f"Bearer {acad_token}"}
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Admin updates module and reads lesson detail
+        res_mod_admin = await client.put(
+            f"/api/v1/lms/admin/modules/{module.id}",
+            json={"title_en": "Module Updated by Admin"},
+            headers=admin_headers,
+        )
+        assert res_mod_admin.status_code == 200
+
+        res_les_admin = await client.get(
+            f"/api/v1/lms/admin/lessons/{lesson.id}",
+            headers=admin_headers,
+        )
+        assert res_les_admin.status_code == 200
+        assert res_les_admin.json()["is_editable"] is True
+
+        # Academic Manager creates new lesson and updates it
+        res_les_acad = await client.post(
+            f"/api/v1/lms/admin/modules/{module.id}/lessons",
+            json={
+                "title_ur": "سبق نیا",
+                "title_ar": "درس جديد",
+                "title_en": "Lesson by Acad Mgr",
+                "lesson_type": "TEXT",
+            },
+            headers=acad_headers,
+        )
+        assert res_les_acad.status_code == 201
+        new_les_id = res_les_acad.json()["id"]
+
+        res_upd_acad = await client.put(
+            f"/api/v1/lms/admin/lessons/{new_les_id}",
+            json={"title_en": "Lesson by Acad Mgr - Final"},
+            headers=acad_headers,
+        )
+        assert res_upd_acad.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_youtube_free_preview_and_publication_restrictions(
+    db_session: AsyncSession,
+):
+    """
+    YouTube provider is strictly forbidden for paid/protected lessons on creation and update.
+    Only permitted when is_free_preview=True.
+    """
+    teacher, teacher_token = await _create_test_user(
+        db_session, "teacher_yt_restrict@test.com", RoleEnum.TEACHER, "Teacher YT"
+    )
+    headers = {"Authorization": f"Bearer {teacher_token}"}
+
+    course, module, lesson, _ = await _create_test_course_hierarchy(
+        db_session,
+        slug="course-yt-restrictions",
+        status="DRAFT",
+        instructor_id=teacher.id,
+        review_status="DRAFT",
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Creating YouTube lesson with is_free_preview=False -> 422
+        yt_paid_res = await client.post(
+            f"/api/v1/lms/admin/modules/{module.id}/lessons",
+            json={
+                "title_ur": "سبق",
+                "title_ar": "درس",
+                "title_en": "Paid YouTube Lesson",
+                "lesson_type": "VIDEO",
+                "video_provider": "youtube",
+                "video_id": "yt-video-12345",
+                "is_free_preview": False,
+            },
+            headers=headers,
+        )
+        assert yt_paid_res.status_code == 422
+        assert "YouTube cannot be used for protected" in yt_paid_res.json()["detail"]
+
+        # 2. Creating YouTube lesson with is_free_preview=True -> 201
+        yt_free_res = await client.post(
+            f"/api/v1/lms/admin/modules/{module.id}/lessons",
+            json={
+                "title_ur": "سبق",
+                "title_ar": "درس",
+                "title_en": "Free Preview YouTube Lesson",
+                "lesson_type": "VIDEO",
+                "video_provider": "youtube",
+                "video_id": "yt-video-12345",
+                "is_free_preview": True,
+            },
+            headers=headers,
+        )
+        assert yt_free_res.status_code == 201
+        free_les_id = yt_free_res.json()["id"]
+
+        # 3. Updating YouTube lesson to is_free_preview=False -> 422
+        yt_update_res = await client.put(
+            f"/api/v1/lms/admin/lessons/{free_les_id}",
+            json={"is_free_preview": False},
+            headers=headers,
+        )
+        assert yt_update_res.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_admin_lesson_detail_authoring_metadata_and_security(
+    db_session: AsyncSession,
+):
+    """
+    GET /api/v1/lms/admin/lessons/{lesson_id}:
+    - Returns full trilingual authoring metadata (titles, content notes, duration, video provider & ID).
+    - Returns attached resource metadata.
+    - NEVER exposes private storage paths or signing keys.
+    - Sets Cache-Control: no-store, private.
+    """
+    teacher, teacher_token = await _create_test_user(
+        db_session, "teacher_detail_meta@test.com", RoleEnum.TEACHER, "Teacher Detail"
+    )
+    headers = {"Authorization": f"Bearer {teacher_token}"}
+
+    course, module, lesson, _ = await _create_test_course_hierarchy(
+        db_session,
+        slug="course-detail-metadata",
+        status="DRAFT",
+        instructor_id=teacher.id,
+        review_status="DRAFT",
+    )
+
+    lesson.video_provider = "bunny"
+    lesson.video_id = "guid-bunny-98765"
+    lesson.duration_seconds = 1800
+    lesson.content_ur = "اردو کے تفصیلی نوٹس"
+    lesson.content_ar = "ملاحظات الدرس باللغة العربية"
+    lesson.content_en = "Detailed lesson lecture notes in English"
+    lesson.is_free_preview = False
+
+    # Attach resources: 1 protected, 1 public
+    r1 = LessonResource(
+        lesson_id=lesson.id,
+        title="Lecture Slides PDF",
+        file_path="courses/course-detail-metadata/slides.pdf",
+        file_type="application/pdf",
+        file_size_bytes=1048576,
+        is_protected=True,
+    )
+    r2 = LessonResource(
+        lesson_id=lesson.id,
+        title="Cheat Sheet TXT",
+        file_path="courses/course-detail-metadata/cheatsheet.txt",
+        file_type="text/plain",
+        file_size_bytes=4096,
+        is_protected=False,
+    )
+    db_session.add_all([r1, r2])
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.get(
+            f"/api/v1/lms/admin/lessons/{lesson.id}",
+            headers=headers,
+        )
+        assert res.status_code == 200
+        data = res.json()
+
+        # Verify authoring metadata
+        assert data["id"] == lesson.id
+        assert data["module_id"] == module.id
+        assert data["course_id"] == course.id
+        assert data["lesson_type"] == lesson.lesson_type
+        assert data["order_index"] == lesson.order_index
+        assert data["is_published"] is True
+        assert data["is_free_preview"] is False
+        assert data["duration_seconds"] == 1800
+        assert data["video_provider"] == "bunny"
+        assert data["video_id"] == "guid-bunny-98765"
+        assert data["title_ur"] == lesson.title_ur
+        assert data["title_ar"] == lesson.title_ar
+        assert data["title_en"] == lesson.title_en
+        assert data["content_ur"] == "اردو کے تفصیلی نوٹس"
+        assert data["content_ar"] == "ملاحظات الدرس باللغة العربية"
+        assert data["content_en"] == "Detailed lesson lecture notes in English"
+        assert data["is_editable"] is True
+
+        # Verify Cache-Control header
+        assert "no-store" in res.headers.get("Cache-Control", "")
+        assert "private" in res.headers.get("Cache-Control", "")
+
+        # Verify attached resources
+        assert len(data["resources"]) == 2
+        titles = [r["title"] for r in data["resources"]]
+        assert "Lecture Slides PDF" in titles
+        assert "Cheat Sheet TXT" in titles
+
+        # CRITICAL SECURITY VERIFICATION: No storage path or server file path is exposed!
+        raw_json_str = res.text
+        assert "courses/course-detail-metadata/slides.pdf" not in raw_json_str
+        assert "file_path" not in raw_json_str
+        assert "storage_path" not in raw_json_str
+        for r in data["resources"]:
+            assert "file_path" not in r
+            assert "storage_path" not in r
+            assert "file_size_bytes" in r
+            assert "file_type" in r
+            assert "is_protected" in r
+
+
 
 
 
