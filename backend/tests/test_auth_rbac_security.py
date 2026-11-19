@@ -297,7 +297,35 @@ def test_production_environment_security_enforcement():
         Settings(APP_ENV="production", DEBUG=False, SECRET_KEY="short-secret-key")
     assert "at least 32 characters" in str(exc_short.value)
 
-    # 4. Valid production settings must succeed
+    # 4. Empty or missing APP_ENV must be rejected
+    with pytest.raises(ValidationError) as exc_empty:
+        Settings(APP_ENV="")
+    assert "APP_ENV cannot be empty or missing" in str(exc_empty.value)
+
+    # 5. Invalid APP_ENV must be rejected
+    with pytest.raises(ValidationError) as exc_invalid:
+        Settings(APP_ENV="unsupported_environment")
+    assert "Invalid APP_ENV" in str(exc_invalid.value)
+
+    # 6. Production deployment indicator without APP_ENV=production must be rejected
+    import os
+    os.environ["ENVIRONMENT"] = "production"
+    try:
+        with pytest.raises(ValidationError) as exc_ind:
+            Settings(APP_ENV="development")
+        assert "Production deployment environment detected" in str(exc_ind.value)
+    finally:
+        os.environ.pop("ENVIRONMENT", None)
+
+    # 7. Valid production settings with alias 'prod' must normalize to 'production'
+    prod_alias_settings = Settings(
+        APP_ENV="prod",
+        DEBUG=False,
+        SECRET_KEY="production-super-strong-secret-key-32chars!!",
+    )
+    assert prod_alias_settings.APP_ENV == "production"
+
+    # 8. Valid production settings must succeed
     prod_settings = Settings(
         APP_ENV="production",
         DEBUG=False,

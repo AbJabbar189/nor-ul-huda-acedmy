@@ -1,4 +1,5 @@
-from typing import List, Union
+import os
+from typing import List, Optional, Union
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,6 +25,24 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:3000"]
 
+    @field_validator("APP_ENV", mode="before")
+    @classmethod
+    def validate_and_normalize_app_env(cls, v: Union[str, None]) -> str:
+        if v is None or not str(v).strip():
+            raise ValueError("CRITICAL SECURITY ERROR: APP_ENV cannot be empty or missing.")
+        norm = str(v).lower().strip()
+        if norm in ("prod", "production"):
+            return "production"
+        if norm in ("dev", "development"):
+            return "development"
+        if norm in ("test", "testing"):
+            return "test"
+        if norm in ("stage", "staging"):
+            return "staging"
+        raise ValueError(
+            f"CRITICAL SECURITY ERROR: Invalid APP_ENV '{v}'. Allowed environments: 'development', 'test', 'staging', 'production'."
+        )
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
@@ -37,10 +56,24 @@ class Settings(BaseSettings):
     def validate_production_security(self) -> "Settings":
         """
         Enforce strict production safeguards:
+        - Detects production deployment indicators to prevent silent fallback to development.
         - Prevents running in production with DEBUG=True.
         - Prevents running in production with default or weak SECRET_KEY.
         """
-        if self.APP_ENV.lower() == "production":
+        # Production deployment fail-safe: check system environment variables
+        prod_signals = [
+            os.getenv("ENVIRONMENT", "").lower() == "production",
+            os.getenv("NODE_ENV", "").lower() == "production",
+            os.getenv("PRODUCTION", "").lower() in ("true", "1", "yes"),
+            os.getenv("DEPLOYMENT_ENV", "").lower() == "production",
+        ]
+        if any(prod_signals) and self.APP_ENV != "production":
+            raise ValueError(
+                "CRITICAL SECURITY ERROR: Production deployment environment detected (via system environment), "
+                "but APP_ENV is not set to 'production'. Silent fallback to development is prohibited."
+            )
+
+        if self.APP_ENV == "production":
             if self.DEBUG:
                 raise ValueError("CRITICAL SECURITY ERROR: DEBUG must be False in production environment.")
             if self.SECRET_KEY == "insecure-default-change-me" or len(self.SECRET_KEY) < 32:

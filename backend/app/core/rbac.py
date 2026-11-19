@@ -219,3 +219,20 @@ def require_permission(required_permission: PermissionEnum):
 
     return permission_checker
 
+
+def has_permission(user: Optional[User], permission: PermissionEnum) -> bool:
+    """Check if the user possesses the given permission either directly via SUPER_ADMIN or role mapping."""
+    if not user or not user.is_active:
+        return False
+    user_role_names = {ur.role.name for ur in user.user_roles}
+    if RoleEnum.SUPER_ADMIN.value in user_role_names:
+        return True
+    granted_permissions: Set[PermissionEnum] = set()
+    for role_name in user_role_names:
+        try:
+            role_enum_val = RoleEnum(role_name)
+            granted_permissions.update(ROLE_PERMISSIONS_MAP.get(role_enum_val, set()))
+        except ValueError:
+            continue
+    return permission in granted_permissions
+

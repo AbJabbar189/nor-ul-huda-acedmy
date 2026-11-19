@@ -35,7 +35,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.rbac import RoleEnum, get_current_user, security_scheme
+from app.core.rbac import PermissionEnum, RoleEnum, get_current_user, has_permission, security_scheme
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.audit import AuditLog
@@ -44,7 +44,7 @@ from app.models.curriculum import Lesson, LessonProgress, LessonResource, Module
 from app.models.enrollment import Enrollment
 from app.models.user import User
 from app.services.storage_service import resolve_resource_path, stream_file
-from app.services.video.providers import get_video_provider
+from app.services.video.providers import YouTubePublicProvider, get_video_provider
 
 router = APIRouter(prefix="/lms/student", tags=["LMS Student"])
 
@@ -125,14 +125,17 @@ async def verify_lesson_access(
 
     course: Course = lesson.module.course
 
-    # 2. Staff bypass (Admins, Academic Managers, Assigned Instructors)
+    # 2. Staff bypass (Admins, Academic Managers, Assigned Instructors with LESSONS_MANAGE)
     if user:
         user_role_names = {ur.role.name for ur in user.user_roles}
+        has_manage = has_permission(user, PermissionEnum.LESSONS_MANAGE)
         if (
             RoleEnum.SUPER_ADMIN.value in user_role_names
-            or RoleEnum.ADMIN.value in user_role_names
-            or RoleEnum.ACADEMIC_MANAGER.value in user_role_names
-            or (RoleEnum.TEACHER.value in user_role_names and course.instructor_id == user.id)
+            or (has_manage and (
+                RoleEnum.ADMIN.value in user_role_names
+                or RoleEnum.ACADEMIC_MANAGER.value in user_role_names
+            ))
+            or (has_manage and RoleEnum.TEACHER.value in user_role_names and course.instructor_id == user.id)
         ):
             return lesson, course, None
 
@@ -282,11 +285,16 @@ async def get_student_curriculum(
     is_staff = False
     if current_user:
         user_roles = {ur.role.name for ur in current_user.user_roles}
-        is_staff = bool(user_roles.intersection({
-            RoleEnum.SUPER_ADMIN.value,
-            RoleEnum.ADMIN.value,
-            RoleEnum.ACADEMIC_MANAGER.value,
-        })) or (RoleEnum.TEACHER.value in user_roles and course.instructor_id == current_user.id)
+        has_manage = has_permission(current_user, PermissionEnum.LESSONS_MANAGE)
+        if (
+            RoleEnum.SUPER_ADMIN.value in user_roles
+            or (has_manage and (
+                RoleEnum.ADMIN.value in user_roles
+                or RoleEnum.ACADEMIC_MANAGER.value in user_roles
+            ))
+            or (has_manage and RoleEnum.TEACHER.value in user_roles and course.instructor_id == current_user.id)
+        ):
+            is_staff = True
 
     if course.status != "PUBLISHED" and not is_staff:
         raise HTTPException(status_code=404, detail="Course not found.")
@@ -457,6 +465,7 @@ async def get_lesson_detail(
 async def get_video_playback_ticket(
     lesson_id: str,
     request: Request,
+    response: Response,
     session_id: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user),
@@ -465,6 +474,7 @@ async def get_video_playback_ticket(
     Generate a signed, short-lived (30-minute) video playback ticket.
     Separates video ticket refresh from playback session lifecycle.
     """
+    response.headers["Cache-Control"] = "no-store, private"
     lesson, course, enrollment = await verify_lesson_access(lesson_id, current_user, db)
 
     if not lesson.video_id:
@@ -485,6 +495,16 @@ async def get_video_playback_ticket(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(err),
         )
+
+    # Enforce YouTube provider restriction: ONLY published free preview lessons
+    if provider.provider_name == "youtube" or isinstance(provider, YouTubePublicProvider):
+        if not (lesson.is_published and lesson.is_free_preview):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="YouTube provider is restricted to published free preview lessons only and cannot be used for paid course content.",
+                headers={"Cache-Control": "no-store, private"},
+            )
+
     client_ip = request.client.host if request.client else "127.0.0.1"
     user_id = current_user.id if current_user else "anonymous-preview"
     now_utc = datetime.now(timezone.utc)
@@ -598,13 +618,16 @@ async def download_resource(
         is_staff = False
         if current_user:
             user_role_names = {ur.role.name for ur in current_user.user_roles}
-            is_staff = bool(
-                user_role_names.intersection({
-                    RoleEnum.SUPER_ADMIN.value,
-                    RoleEnum.ADMIN.value,
-                    RoleEnum.ACADEMIC_MANAGER.value,
-                })
-            ) or (RoleEnum.TEACHER.value in user_role_names and course.instructor_id == current_user.id)
+            has_manage = has_permission(current_user, PermissionEnum.LESSONS_MANAGE)
+            if (
+                RoleEnum.SUPER_ADMIN.value in user_role_names
+                or (has_manage and (
+                    RoleEnum.ADMIN.value in user_role_names
+                    or RoleEnum.ACADEMIC_MANAGER.value in user_role_names
+                ))
+                or (has_manage and RoleEnum.TEACHER.value in user_role_names and course.instructor_id == current_user.id)
+            ):
+                is_staff = True
 
         if not is_staff:
             if not enrollment:

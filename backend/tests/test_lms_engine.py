@@ -2356,6 +2356,45 @@ async def test_protected_resource_download_authorization_matrix(db_session: Asyn
         assert r_admin.status_code == 200
         assert r_admin.content == b"%PDF-1.4 dummy protected content"
 
+        # Scenario 8: Academic Manager (has LESSONS_MANAGE permission) downloads without enrollment -> 200 OK
+        acad_mgr, acad_token = await _create_test_user(db_session, "acad_dl@test.com", RoleEnum.ACADEMIC_MANAGER)
+        r_acad = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {acad_token}"},
+        )
+        assert r_acad.status_code == 200
+        assert r_acad.content == b"%PDF-1.4 dummy protected content"
+
+        # Scenario 9: Assigned Teacher (has LESSONS_MANAGE and course.instructor_id == teacher.id) -> 200 OK
+        assigned_teacher, assigned_token = await _create_test_user(db_session, "assigned_t_dl@test.com", RoleEnum.TEACHER)
+        course.instructor_id = assigned_teacher.id
+        await db_session.flush()
+
+        r_assigned_t = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {assigned_token}"},
+        )
+        assert r_assigned_t.status_code == 200
+        assert r_assigned_t.content == b"%PDF-1.4 dummy protected content"
+
+        # Scenario 10: Unassigned Teacher (TEACHER role, but NOT instructor for this course) -> 403 Forbidden
+        unassigned_teacher, unassigned_token = await _create_test_user(db_session, "unassigned_t_dl@test.com", RoleEnum.TEACHER)
+        r_unassigned_t = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {unassigned_token}"},
+        )
+        assert r_unassigned_t.status_code == 403
+        assert "active course enrollment required" in r_unassigned_t.json()["detail"].lower()
+
+        # Scenario 11: Finance Manager (staff WITHOUT LESSONS_MANAGE permission) -> 403 Forbidden
+        fin_mgr, fin_token = await _create_test_user(db_session, "fin_dl@test.com", RoleEnum.FINANCE_MANAGER)
+        r_fin = await client.get(
+            f"/api/v1/lms/student/resources/{prot_res.id}/download",
+            headers={"Authorization": f"Bearer {fin_token}"},
+        )
+        assert r_fin.status_code == 403
+        assert "active course enrollment required" in r_fin.json()["detail"].lower()
+
     # Clean up created test files
     try:
         prot_file.unlink(missing_ok=True)
@@ -2363,6 +2402,76 @@ async def test_protected_resource_download_authorization_matrix(db_session: Asyn
         course_dir.rmdir()
     except Exception:
         pass
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 46. Stage 6.3 Hardening: YouTube Provider Restrictions & Video-Ticket Cache-Control
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_youtube_provider_restrictions_and_video_ticket_cache_control(db_session: AsyncSession):
+    course, module, l_preview, l_paid = await _create_test_course_hierarchy(
+        db_session, "youtube-guard-course"
+    )
+    l_preview.is_published = True
+    l_preview.is_free_preview = True
+    l_preview.video_provider = "youtube"
+    l_preview.video_id = "sample_preview_yt_id"
+
+    l_paid.is_published = True
+    l_paid.is_free_preview = False
+    l_paid.video_provider = "youtube"
+    l_paid.video_id = "sample_paid_yt_id"
+
+    # Enrolled student
+    student, student_token = await _create_test_user(db_session, "yt_test_student@test.com", RoleEnum.STUDENT)
+    enrollment = Enrollment(user_id=student.id, course_id=course.id, status="ACTIVE")
+    db_session.add(enrollment)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Anonymous visitor on published free-preview lesson with YouTube provider -> 200 OK
+        res_preview = await client.get(f"/api/v1/lms/student/lessons/{l_preview.id}/video-ticket")
+        assert res_preview.status_code == 200
+        data_preview = res_preview.json()
+        assert data_preview["provider"] == "youtube"
+        assert "youtube.com/embed/sample_preview_yt_id" in data_preview["playback_url"]
+        assert res_preview.headers.get("Cache-Control") == "no-store, private"
+
+        # 2. Paid / protected lesson with YouTube provider is strictly rejected -> 403 Forbidden
+        res_paid_yt = await client.get(
+            f"/api/v1/lms/student/lessons/{l_paid.id}/video-ticket",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert res_paid_yt.status_code == 403
+        assert "youtube provider is restricted to published free preview lessons" in res_paid_yt.json()["detail"].lower()
+        assert res_paid_yt.headers.get("Cache-Control") == "no-store, private"
+
+        # 3. Paid / protected lesson with legitimate video provider (bunny) succeeds and returns Cache-Control
+        l_paid.video_provider = "bunny"
+        l_paid.video_id = "sample_bunny_id"
+        await db_session.flush()
+
+        res_paid_bunny = await client.get(
+            f"/api/v1/lms/student/lessons/{l_paid.id}/video-ticket",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert res_paid_bunny.status_code == 200
+        assert res_paid_bunny.headers.get("Cache-Control") == "no-store, private"
+
+        # 4. Paid / protected lesson with cloudflare provider succeeds and returns Cache-Control
+        l_paid.video_provider = "cloudflare"
+        l_paid.video_id = "sample_cf_id"
+        await db_session.flush()
+
+        res_paid_cf = await client.get(
+            f"/api/v1/lms/student/lessons/{l_paid.id}/video-ticket",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert res_paid_cf.status_code == 200
+        assert res_paid_cf.headers.get("Cache-Control") == "no-store, private"
+
 
 
 
