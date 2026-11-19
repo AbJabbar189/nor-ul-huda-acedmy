@@ -19,6 +19,7 @@ import {
   ExternalLink,
   ShieldAlert,
 } from "lucide-react";
+import LessonResourceSection, { AttachedResource } from "./LessonResourceSection";
 
 export type LessonType = "VIDEO" | "TEXT" | "HYBRID" | "RESOURCE_ONLY";
 export type VideoProvider = "bunny" | "cloudflare" | "youtube" | "mock" | "independent";
@@ -44,14 +45,9 @@ export interface LessonDetail {
   is_editable: boolean;
   created_at: string | null;
   updated_at: string | null;
-  resources: Array<{
-    id: string;
-    title: string;
-    file_type: string;
-    file_size_bytes: number;
-    is_protected: boolean;
-  }>;
+  resources: AttachedResource[];
 }
+
 
 export interface LessonEditorModalProps {
   isOpen: boolean;
@@ -107,6 +103,7 @@ export default function LessonEditorModal({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState<boolean>(false);
+  const [resources, setResources] = useState<AttachedResource[]>([]);
 
   // Translations dictionary
   const t = {
@@ -350,6 +347,9 @@ export default function LessonEditorModal({
           setContentAr(detail.content_ar || "");
           setContentEn(detail.content_en || "");
 
+          // Resources
+          setResources(detail.resources || []);
+
           setIsDirty(false);
         })
         .catch((err: any) => {
@@ -373,6 +373,7 @@ export default function LessonEditorModal({
       setContentUr("");
       setContentAr("");
       setContentEn("");
+      setResources([]);
       setErrorMessage(null);
       setSuccessMessage(null);
       setIsDirty(false);
@@ -1047,18 +1048,15 @@ export default function LessonEditorModal({
                 </div>
               )}
 
-              {/* 6. Informational Notice for RESOURCE_ONLY Lessons */}
-              {lessonType === "RESOURCE_ONLY" && (
-                <div className="p-4 rounded-2xl bg-[#EAF2E7] border border-[#DCE6D8] text-[#0A5F42] text-xs flex items-start gap-3">
-                  <Download className="w-5 h-5 shrink-0 mt-0.5 text-[#0A5F42]" />
-                  <div className="space-y-1">
-                    <span className="font-bold">{t.resourceNoticeTitle}</span>
-                    <p className="text-[#4A5E52] leading-relaxed">
-                      {t.resourceNoticeBody}
-                    </p>
-                  </div>
-                </div>
-              )}
+              {/* 6. Attached Lesson Resources & Files Management */}
+              <LessonResourceSection
+                lessonId={lessonId || null}
+                mode={mode}
+                isEditable={isEditable}
+                locale={locale}
+                initialResources={resources}
+                onResourcesChanged={(updated) => setResources(updated)}
+              />
             </form>
           )}
         </div>
