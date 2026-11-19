@@ -13,6 +13,7 @@ Security guarantees:
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -22,6 +23,8 @@ from typing import AsyncGenerator
 
 import aiofiles  # type: ignore[import]
 from fastapi import HTTPException, UploadFile, status
+
+logger = logging.getLogger(__name__)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Constants
@@ -198,12 +201,25 @@ async def stream_file(file_path: Path) -> AsyncGenerator[bytes, None]:
             yield chunk
 
 
-def delete_resource_file(relative_path: str) -> None:
+def delete_resource_file(relative_path: str) -> bool:
     """
-    Delete a stored resource file.  Silently ignores missing files.
+    Delete a stored resource file.
+    Safely resolves path, guarantees it stays within STORAGE_BASE,
+    and catches filesystem errors without leaking private paths.
+    Returns True if unlinked, False if file was not found or error occurred.
     """
     try:
         abs_path = resolve_resource_path(relative_path)
         abs_path.unlink(missing_ok=True)
+        return True
     except FileNotFoundError:
-        pass
+        return False
+    except Exception as exc:
+        safe_name = Path(relative_path).name
+        logger.warning(
+            "Filesystem cleanup error for resource '%s': %s",
+            safe_name,
+            type(exc).__name__,
+        )
+        return False
+

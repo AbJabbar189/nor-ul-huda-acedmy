@@ -227,6 +227,22 @@ class LessonUpdateRequest(BaseModel):
         return v.upper() if v else v
 
 
+class ResourceUpdateRequest(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=255)
+    is_protected: Optional[bool] = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title_not_empty(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            stripped = v.strip()
+            if not stripped:
+                raise ValueError("Resource title cannot be empty or whitespace only.")
+            return stripped
+        return v
+
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Helper: check staff permissions
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1175,25 +1191,35 @@ async def delete_lesson(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
 ):
-    """Delete a lesson and cascade to its resources."""
+    """Delete a lesson and cascade to its resources with physical file cleanup."""
     lesson = await _get_lesson_or_404(lesson_id, db)
     module = await _get_module_or_404(lesson.module_id, db)
     course = await _get_course_or_404(module.course_id, db)
     _assert_course_edit_access(current_user, course)
+
+    # 1. Collect associated resource storage references before DB cascade deletion
+    res_query = await db.execute(
+        select(LessonResource.file_path).where(LessonResource.lesson_id == lesson_id)
+    )
+    resource_file_paths = list(res_query.scalars().all())
 
     db.add(AuditLog(
         user_id=current_user.id,
         action="LESSON_DELETED",
         resource_type="lesson",
         resource_id=lesson_id,
-        payload=f"course_id={course.id}, module_id={module.id}",
+        payload=f"course_id={course.id}, module_id={module.id}, resource_count={len(resource_file_paths)}",
     ))
     await db.delete(lesson)
     await db.commit()
 
+    # 2. Perform physical file cleanup after successful database transaction commit
+    for file_path in resource_file_paths:
+        delete_resource_file(file_path)
+
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Resource Upload / Delete Endpoints
+# Resource Upload / Delete / Update Endpoints
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.post("/lessons/{lesson_id}/resources", status_code=status.HTTP_201_CREATED)
@@ -1276,6 +1302,61 @@ async def delete_lesson_resource(
     await db.delete(resource)
     await db.commit()
     delete_resource_file(file_path)
+
+
+@router.patch("/resources/{resource_id}")
+async def update_lesson_resource(
+    resource_id: str,
+    body: ResourceUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.LESSONS_MANAGE)),
+):
+    """
+    Update resource title or is_protected status.
+    Changing storage paths, filenames, MIME types, sizes or ownership is strictly forbidden.
+    """
+    result = await db.execute(
+        select(LessonResource).where(LessonResource.id == resource_id)
+    )
+    resource = result.scalar_one_or_none()
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found.")
+
+    lesson = await _get_lesson_or_404(resource.lesson_id, db)
+    module = await _get_module_or_404(lesson.module_id, db)
+    course = await _get_course_or_404(module.course_id, db)
+    _assert_course_edit_access(current_user, course)
+
+    update_data = body.model_dump(exclude_unset=True)
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No valid update fields provided.",
+        )
+
+    for field, value in update_data.items():
+        if field in ("title", "is_protected"):
+            setattr(resource, field, value)
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="RESOURCE_UPDATED",
+        resource_type="lesson_resource",
+        resource_id=resource_id,
+        payload=f"fields={sorted(update_data.keys())}, is_protected={resource.is_protected}",
+    ))
+    await db.commit()
+    return {
+        "id": resource.id,
+        "lesson_id": resource.lesson_id,
+        "title": resource.title,
+        "file_type": resource.file_type,
+        "file_size_bytes": resource.file_size_bytes,
+        "is_protected": resource.is_protected,
+        "download_count": resource.download_count,
+        "updated_fields": sorted(update_data.keys()),
+    }
+
 
 
 @router.get("/assigned-courses")

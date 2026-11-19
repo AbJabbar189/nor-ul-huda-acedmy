@@ -17,6 +17,7 @@ Tests all 12 key LMS security and access control scenarios:
 12. Teacher Cross-Course Isolation (Teacher cannot edit unassigned course)
 """
 import io
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -3833,6 +3834,577 @@ async def test_admin_lesson_detail_authoring_metadata_and_security(
             assert "file_size_bytes" in r
             assert "file_type" in r
             assert "is_protected" in r
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 47. Stage 6.4.3.4.1: Comprehensive Resource Upload Security Matrix
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_resource_upload_comprehensive_matrix(db_session: AsyncSession, monkeypatch):
+    # Teacher A and course in DRAFT
+    teacher_a, t_a_token = await _create_test_user(db_session, "teach_a_upload@test.com", RoleEnum.TEACHER)
+    course_a, mod_a, l1_a, _ = await _create_test_course_hierarchy(
+        db_session, "course-a-upload-test", status="DRAFT", instructor_id=teacher_a.id, review_status="DRAFT"
+    )
+
+    # Teacher B and course in DRAFT
+    teacher_b, t_b_token = await _create_test_user(db_session, "teach_b_upload@test.com", RoleEnum.TEACHER)
+    course_b, mod_b, l1_b, _ = await _create_test_course_hierarchy(
+        db_session, "course-b-upload-test", status="DRAFT", instructor_id=teacher_b.id, review_status="DRAFT"
+    )
+
+    student, s_token = await _create_test_user(db_session, "student_upload@test.com", RoleEnum.STUDENT)
+    admin, admin_token = await _create_test_user(db_session, "admin_upload_test@test.com", RoleEnum.ADMIN)
+    acad_mgr, acad_token = await _create_test_user(db_session, "acad_upload_test@test.com", RoleEnum.ACADEMIC_MANAGER)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Anonymous upload attempt -> 401 Unauthorized
+        pdf_bytes = b"%PDF-1.4 valid test pdf content for syllabus"
+        files_pdf = {"file": ("syllabus.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+        r_anon = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_a.id}/resources",
+            params={"title": "Anon Syllabus", "is_protected": True},
+            files=files_pdf,
+        )
+        assert r_anon.status_code == 401
+
+        # 2. Student upload attempt -> 403 Forbidden
+        files_pdf = {"file": ("syllabus.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+        r_student = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_a.id}/resources",
+            params={"title": "Student Syllabus", "is_protected": True},
+            files=files_pdf,
+            headers={"Authorization": f"Bearer {s_token}"},
+        )
+        assert r_student.status_code == 403
+
+        # 3. Teacher cross-course upload rejection -> 403 Forbidden
+        files_pdf = {"file": ("syllabus.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+        r_cross = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_b.id}/resources",
+            params={"title": "Cross Course Handout", "is_protected": True},
+            files=files_pdf,
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_cross.status_code == 403
+        assert "Teachers can only manage their own assigned courses" in r_cross.json()["detail"]
+
+        # 4. Successful PDF upload by assigned Teacher -> 201 Created
+        files_pdf = {"file": ("syllabus.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+        r_teacher_pdf = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_a.id}/resources",
+            params={"title": "Course Syllabus PDF", "is_protected": True},
+            files=files_pdf,
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_teacher_pdf.status_code == 201
+        data_pdf = r_teacher_pdf.json()
+        assert data_pdf["title"] == "Course Syllabus PDF"
+        assert data_pdf["file_type"] == "application/pdf"
+        assert data_pdf["file_size_bytes"] == len(pdf_bytes)
+        assert data_pdf["is_protected"] is True
+
+        # Verify DB record and file existence
+        res_db = await db_session.get(LessonResource, data_pdf["id"])
+        assert res_db is not None
+        assert res_db.lesson_id == l1_a.id
+        pdf_disk_path = STORAGE_BASE / res_db.file_path
+        assert pdf_disk_path.is_file()
+
+        # Verify AuditLog
+        audit_res = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "RESOURCE_UPLOADED",
+                AuditLog.resource_id == data_pdf["id"],
+            )
+        )
+        assert audit_res.scalar_one_or_none() is not None
+
+        # 5. Successful allowed-image upload (PNG) -> 201 Created
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRdummy_png_bytes"
+        files_png = {"file": ("diagram.png", io.BytesIO(png_bytes), "image/png")}
+        r_png = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_a.id}/resources",
+            params={"title": "Architecture Diagram", "is_protected": False},
+            files=files_png,
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_png.status_code == 201
+        data_png = r_png.json()
+        assert data_png["title"] == "Architecture Diagram"
+        assert data_png["file_type"] == "image/png"
+        assert data_png["is_protected"] is False
+        png_res_db = await db_session.get(LessonResource, data_png["id"])
+        assert png_res_db is not None
+        assert (STORAGE_BASE / png_res_db.file_path).is_file()
+
+        # 6. Admin upload authorization on any course -> 201 Created
+        files_admin = {"file": ("admin_handout.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+        r_admin = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_b.id}/resources",
+            params={"title": "Admin Guide", "is_protected": True},
+            files=files_admin,
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert r_admin.status_code == 201
+
+        # 7. Academic Manager upload authorization on any course -> 201 Created
+        files_acad = {"file": ("acad_handout.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+        r_acad = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_a.id}/resources",
+            params={"title": "Curriculum Guide", "is_protected": True},
+            files=files_acad,
+            headers={"Authorization": f"Bearer {acad_token}"},
+        )
+        assert r_acad.status_code == 201
+
+        # 8. Maximum upload size limit & partial-file cleanup
+        import app.services.storage_service as storage_module
+        monkeypatch.setattr(storage_module, "MAX_FILE_SIZE_BYTES", 1024)
+        oversized_bytes = b"O" * 4096
+        files_oversized = {"file": ("huge_file.pdf", io.BytesIO(oversized_bytes), "application/pdf")}
+        r_oversized = await client.post(
+            f"/api/v1/lms/admin/lessons/{l1_a.id}/resources",
+            params={"title": "Too Large Handout", "is_protected": True},
+            files=files_oversized,
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_oversized.status_code == 422
+        assert "exceeds maximum allowed size" in r_oversized.json()["detail"].lower()
+
+        # Confirm partial file does not exist on disk
+        course_dir = STORAGE_BASE / course_a.id
+        huge_files = list(course_dir.glob("*huge_file*"))
+        assert len(huge_files) == 0
+
+    # Cleanup disk files
+    try:
+        shutil.rmtree(STORAGE_BASE / course_a.id, ignore_errors=True)
+        shutil.rmtree(STORAGE_BASE / course_b.id, ignore_errors=True)
+    except Exception:
+        pass
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 48. Stage 6.4.3.4.1: Resource Deletion and Disk Cleanup Matrix
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_resource_deletion_and_disk_cleanup(db_session: AsyncSession):
+    teacher, t_token = await _create_test_user(db_session, "teach_del@test.com", RoleEnum.TEACHER)
+    other_teacher, other_token = await _create_test_user(db_session, "other_t_del@test.com", RoleEnum.TEACHER)
+    student, s_token = await _create_test_user(db_session, "student_del@test.com", RoleEnum.STUDENT)
+    admin, admin_token = await _create_test_user(db_session, "admin_del_test@test.com", RoleEnum.ADMIN)
+    acad_mgr, acad_token = await _create_test_user(db_session, "acad_del_test@test.com", RoleEnum.ACADEMIC_MANAGER)
+
+    course, module, l1, _ = await _create_test_course_hierarchy(
+        db_session, "course-del-test", status="DRAFT", instructor_id=teacher.id, review_status="DRAFT"
+    )
+
+    course_dir = STORAGE_BASE / course.id
+    course_dir.mkdir(parents=True, exist_ok=True)
+    f1 = course_dir / "del_test_file1.pdf"
+    f1.write_bytes(b"%PDF dummy 1")
+
+    res1 = LessonResource(
+        lesson_id=l1.id,
+        title="File To Delete",
+        file_path=f"{course.id}/del_test_file1.pdf",
+        file_type="application/pdf",
+        file_size_bytes=len(b"%PDF dummy 1"),
+        is_protected=True,
+    )
+    db_session.add(res1)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Anonymous deletion attempt -> 401
+        r_anon = await client.delete(f"/api/v1/lms/admin/resources/{res1.id}")
+        assert r_anon.status_code == 401
+
+        # 2. Student deletion attempt -> 403
+        r_student = await client.delete(
+            f"/api/v1/lms/admin/resources/{res1.id}",
+            headers={"Authorization": f"Bearer {s_token}"},
+        )
+        assert r_student.status_code == 403
+
+        # 3. Teacher cross-course deletion rejection -> 403
+        r_cross = await client.delete(
+            f"/api/v1/lms/admin/resources/{res1.id}",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        assert r_cross.status_code == 403
+
+        # 4. Locked course deletion rejection -> 403
+        course.status = "PUBLISHED"
+        await db_session.flush()
+        r_locked = await client.delete(
+            f"/api/v1/lms/admin/resources/{res1.id}",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert r_locked.status_code == 403
+        assert "Course must be in 'DRAFT' status" in r_locked.json()["detail"]
+
+        # Restore draft status
+        course.status = "DRAFT"
+        await db_session.flush()
+
+        # 5. Successful deletion by assigned teacher -> 204 No Content
+        assert f1.is_file()
+        r_del = await client.delete(
+            f"/api/v1/lms/admin/resources/{res1.id}",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert r_del.status_code == 204
+
+        # Confirm DB record is deleted
+        res_db = await db_session.get(LessonResource, res1.id)
+        assert res_db is None
+
+        # Confirm physical file is unlinked from disk
+        assert not f1.is_file()
+
+        # Confirm AuditLog written
+        audit_res = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "RESOURCE_DELETED",
+                AuditLog.resource_id == res1.id,
+            )
+        )
+        assert audit_res.scalar_one_or_none() is not None
+
+        # 6. Repeated deletion behavior -> 404 Not Found
+        r_repeat = await client.delete(
+            f"/api/v1/lms/admin/resources/{res1.id}",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert r_repeat.status_code == 404
+        assert "Resource not found" in r_repeat.json()["detail"]
+
+        # 7. Admin & Academic Manager deletion authorization
+        f_admin = course_dir / "del_admin.pdf"
+        f_admin.write_bytes(b"%PDF admin dummy")
+        res_admin = LessonResource(
+            lesson_id=l1.id,
+            title="Admin File To Delete",
+            file_path=f"{course.id}/del_admin.pdf",
+            file_type="application/pdf",
+            file_size_bytes=len(b"%PDF admin dummy"),
+            is_protected=True,
+        )
+        db_session.add(res_admin)
+        await db_session.flush()
+
+        r_admin_del = await client.delete(
+            f"/api/v1/lms/admin/resources/{res_admin.id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert r_admin_del.status_code == 204
+        assert not f_admin.is_file()
+
+        f_acad = course_dir / "del_acad.pdf"
+        f_acad.write_bytes(b"%PDF acad dummy")
+        res_acad = LessonResource(
+            lesson_id=l1.id,
+            title="Acad File To Delete",
+            file_path=f"{course.id}/del_acad.pdf",
+            file_type="application/pdf",
+            file_size_bytes=len(b"%PDF acad dummy"),
+            is_protected=True,
+        )
+        db_session.add(res_acad)
+        await db_session.flush()
+
+        r_acad_del = await client.delete(
+            f"/api/v1/lms/admin/resources/{res_acad.id}",
+            headers={"Authorization": f"Bearer {acad_token}"},
+        )
+        assert r_acad_del.status_code == 204
+        assert not f_acad.is_file()
+
+    shutil.rmtree(course_dir, ignore_errors=True)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 49. Stage 6.4.3.4.1: Lesson Deletion Cascades & Cleans Physical Files
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_lesson_deletion_cascades_and_cleans_physical_files(db_session: AsyncSession):
+    teacher, t_token = await _create_test_user(db_session, "teach_less_del@test.com", RoleEnum.TEACHER)
+    course, module, l1, _ = await _create_test_course_hierarchy(
+        db_session, "course-less-del-test", status="DRAFT", instructor_id=teacher.id, review_status="DRAFT"
+    )
+
+    course_dir = STORAGE_BASE / course.id
+    course_dir.mkdir(parents=True, exist_ok=True)
+    f_res1 = course_dir / "cascade_file1.pdf"
+    f_res2 = course_dir / "cascade_file2.png"
+    f_res1.write_bytes(b"%PDF cascade 1")
+    f_res2.write_bytes(b"\x89PNG cascade 2")
+
+    r1 = LessonResource(
+        lesson_id=l1.id,
+        title="Cascade PDF",
+        file_path=f"{course.id}/cascade_file1.pdf",
+        file_type="application/pdf",
+        file_size_bytes=len(b"%PDF cascade 1"),
+        is_protected=True,
+    )
+    r2 = LessonResource(
+        lesson_id=l1.id,
+        title="Cascade PNG",
+        file_path=f"{course.id}/cascade_file2.png",
+        file_type="image/png",
+        file_size_bytes=len(b"\x89PNG cascade 2"),
+        is_protected=False,
+    )
+    db_session.add_all([r1, r2])
+    await db_session.flush()
+
+    assert f_res1.is_file()
+    assert f_res2.is_file()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.delete(
+            f"/api/v1/lms/admin/lessons/{l1.id}",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert res.status_code == 204
+
+    # DB records are deleted
+    assert await db_session.get(Lesson, l1.id) is None
+    assert await db_session.get(LessonResource, r1.id) is None
+    assert await db_session.get(LessonResource, r2.id) is None
+
+    # CRITICAL: Physical files on disk are removed!
+    assert not f_res1.is_file()
+    assert not f_res2.is_file()
+
+    # Verify AuditLog recorded resource_count=2
+    audit_res = await db_session.execute(
+        select(AuditLog).where(
+            AuditLog.action == "LESSON_DELETED",
+            AuditLog.resource_id == l1.id,
+        )
+    )
+    audit = audit_res.scalar_one_or_none()
+    assert audit is not None
+    assert "resource_count=2" in audit.payload
+
+    shutil.rmtree(course_dir, ignore_errors=True)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 50. Stage 6.4.3.4.1: Lesson Deletion Filesystem Cleanup Error Handling Safety
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_lesson_deletion_filesystem_cleanup_error_handling_safety(db_session: AsyncSession, monkeypatch):
+    teacher, t_token = await _create_test_user(db_session, "teach_err_safe@test.com", RoleEnum.TEACHER)
+    course, module, l1, _ = await _create_test_course_hierarchy(
+        db_session, "course-err-safe-test", status="DRAFT", instructor_id=teacher.id, review_status="DRAFT"
+    )
+
+    course_dir = STORAGE_BASE / course.id
+    course_dir.mkdir(parents=True, exist_ok=True)
+    f_mock = course_dir / "err_file.pdf"
+    f_mock.write_bytes(b"%PDF mock err")
+
+    r_mock = LessonResource(
+        lesson_id=l1.id,
+        title="Mock Err PDF",
+        file_path=f"{course.id}/err_file.pdf",
+        file_type="application/pdf",
+        file_size_bytes=len(b"%PDF mock err"),
+        is_protected=True,
+    )
+    db_session.add(r_mock)
+    await db_session.flush()
+
+    import app.services.storage_service as storage_module
+    def failing_resolve(rel_path):
+        raise PermissionError("Simulated filesystem I/O locked error")
+
+    monkeypatch.setattr(storage_module, "resolve_resource_path", failing_resolve)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Lesson deletion must still commit cleanly even if filesystem raises during unlink!
+        res = await client.delete(
+            f"/api/v1/lms/admin/lessons/{l1.id}",
+            headers={"Authorization": f"Bearer {t_token}"},
+        )
+        assert res.status_code == 204
+
+    # DB record is cleanly removed
+    assert await db_session.get(Lesson, l1.id) is None
+    assert await db_session.get(LessonResource, r_mock.id) is None
+
+    # Reset monkeypatch and clean up
+    monkeypatch.undo()
+    shutil.rmtree(course_dir, ignore_errors=True)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 51. Stage 6.4.3.4.1: Resource Update API (PATCH /resources/{resource_id})
+# ──────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_resource_patch_update_api(db_session: AsyncSession):
+    teacher_a, t_a_token = await _create_test_user(db_session, "teach_a_patch@test.com", RoleEnum.TEACHER)
+    teacher_b, t_b_token = await _create_test_user(db_session, "teach_b_patch@test.com", RoleEnum.TEACHER)
+    student, s_token = await _create_test_user(db_session, "student_patch@test.com", RoleEnum.STUDENT)
+    admin, admin_token = await _create_test_user(db_session, "admin_patch@test.com", RoleEnum.ADMIN)
+    acad_mgr, acad_token = await _create_test_user(db_session, "acad_patch@test.com", RoleEnum.ACADEMIC_MANAGER)
+
+    course_a, mod_a, l1_a, _ = await _create_test_course_hierarchy(
+        db_session, "course-a-patch-test", status="DRAFT", instructor_id=teacher_a.id, review_status="DRAFT"
+    )
+
+    res = LessonResource(
+        lesson_id=l1_a.id,
+        title="Original Title.pdf",
+        file_path=f"{course_a.id}/orig.pdf",
+        file_type="application/pdf",
+        file_size_bytes=1024,
+        is_protected=True,
+    )
+    db_session.add(res)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Anonymous attempt -> 401
+        r_anon = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "Hacked Title"},
+        )
+        assert r_anon.status_code == 401
+
+        # 2. Student attempt -> 403
+        r_student = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "Hacked Title"},
+            headers={"Authorization": f"Bearer {s_token}"},
+        )
+        assert r_student.status_code == 403
+
+        # 3. Empty / whitespace-only title validation -> 422
+        r_white = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "    "},
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_white.status_code == 422
+
+        r_empty = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": ""},
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_empty.status_code == 422
+
+        # 4. Empty request body -> 400
+        r_empty_body = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={},
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_empty_body.status_code == 400
+
+        # 5. Teacher cross-course update rejection -> 403
+        r_cross = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "Cross Course Title"},
+            headers={"Authorization": f"Bearer {t_b_token}"},
+        )
+        assert r_cross.status_code == 403
+        assert "Teachers can only manage their own assigned courses" in r_cross.json()["detail"]
+
+        # 6. Locked course update rejection -> 403
+        course_a.status = "PUBLISHED"
+        await db_session.flush()
+        r_locked = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "Locked Title"},
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_locked.status_code == 403
+        assert "Course must be in 'DRAFT' status" in r_locked.json()["detail"]
+
+        # Restore draft status
+        course_a.status = "DRAFT"
+        await db_session.flush()
+
+        # 7. Successful update by assigned Teacher -> 200 OK
+        r_patch_t = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "Updated Lecture Handout", "is_protected": False},
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_patch_t.status_code == 200
+        patch_data = r_patch_t.json()
+        assert patch_data["title"] == "Updated Lecture Handout"
+        assert patch_data["is_protected"] is False
+        assert sorted(patch_data["updated_fields"]) == ["is_protected", "title"]
+
+        # Verify DB updated
+        await db_session.refresh(res)
+        assert res.title == "Updated Lecture Handout"
+        assert res.is_protected is False
+
+        # Verify AuditLog written
+        audit_res = await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "RESOURCE_UPDATED",
+                AuditLog.resource_id == res.id,
+            )
+        )
+        assert audit_res.scalar_one_or_none() is not None
+
+        # 8. Admin and Academic Manager update authorization -> 200 OK
+        r_acad = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"is_protected": True},
+            headers={"Authorization": f"Bearer {acad_token}"},
+        )
+        assert r_acad.status_code == 200
+        assert r_acad.json()["is_protected"] is True
+
+        r_admin = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={"title": "Admin Verified Title"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert r_admin.status_code == 200
+        assert r_admin.json()["title"] == "Admin Verified Title"
+
+        # 9. Disallow changing unpermitted fields (file_path, file_type, file_size_bytes, lesson_id)
+        r_mal = await client.patch(
+            f"/api/v1/lms/admin/resources/{res.id}",
+            json={
+                "title": "Legitimate Title",
+                "file_path": "malicious/path.exe",
+                "file_type": "text/malware",
+                "file_size_bytes": 0,
+                "lesson_id": "other-lesson-id",
+            },
+            headers={"Authorization": f"Bearer {t_a_token}"},
+        )
+        assert r_mal.status_code == 200
+        await db_session.refresh(res)
+        assert res.title == "Legitimate Title"
+        assert res.file_path == f"{course_a.id}/orig.pdf"
+        assert res.file_type == "application/pdf"
+        assert res.file_size_bytes == 1024
+        assert res.lesson_id == l1_a.id
+
 
 
 
