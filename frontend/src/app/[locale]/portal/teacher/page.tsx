@@ -1,9 +1,9 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "../../../../lib/auth-context";
-import { siteConfig } from "../../../../lib/config";
+import { apiFetch } from "../../../../lib/api-client";
 import { Locale } from "../../../../lib/types";
 import {
   BookOpen,
@@ -15,6 +15,12 @@ import {
   AlertCircle,
   ExternalLink,
   ShieldCheck,
+  Plus,
+  Edit3,
+  Lock,
+  RefreshCw,
+  MessageSquare,
+  Eye,
 } from "lucide-react";
 
 interface AssignedCourse {
@@ -23,7 +29,11 @@ interface AssignedCourse {
   title_ur: string;
   title_ar: string;
   title_en: string;
-  status: string;
+  status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED" | "ARCHIVED" | string;
+  review_status: "DRAFT" | "PENDING_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | string;
+  review_feedback: string | null;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
   level: string;
   unlock_mode: string;
   total_modules: number;
@@ -46,63 +56,85 @@ export default function TeacherDashboardPage({
 
   const isRtl = locale === "ur" || locale === "ar";
 
-  useEffect(() => {
-    async function loadAssignedCourses() {
-      try {
-        const res = await fetch(`${siteConfig.apiBaseUrl}/api/v1/lms/admin/assigned-courses`, {
-          credentials: "include",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setCourses(data);
-        } else {
-          setError("Failed to load assigned courses.");
-        }
-      } catch {
-        setError("Network connection error. Could not retrieve faculty courses.");
-      } finally {
-        setIsLoading(false);
-      }
+  const loadAssignedCourses = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await apiFetch<AssignedCourse[]>("/api/v1/lms/admin/assigned-courses");
+      setCourses(data);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load assigned courses.");
+    } finally {
+      setIsLoading(false);
     }
-    loadAssignedCourses();
   }, []);
+
+  useEffect(() => {
+    loadAssignedCourses();
+  }, [loadAssignedCourses]);
 
   const t = {
     ur: {
-      welcome: "محترم استاد",
-      dashboardSubtitle: "آپ کے نامزد کردہ تدریسی کورسز، ماڈیولز، اور داخلہ شدہ طلبہ کی تفصیلات۔",
+      welcome: "محترم استاذ",
+      dashboardSubtitle: "آپ کے تفویض کردہ تدریسی کورسز، ماڈیولز، اور طلبہ کی پیش رفت کا جائزہ۔",
       facultyBadge: "ہیئتِ تدریسیہ",
-      statCourses: "نامزد کورسز",
+      statCourses: "کل کورسز",
       statModules: "کل ماڈیولز",
       statLessons: "کل اسباق",
       statStudents: "فعال طلبہ",
-      emptyTitle: "کوئی نامزد کورس موجود نہیں",
-      emptyDesc: "فی الوقت اکیڈمی کی جانب سے آپ کے پروفائل پر کوئی کورس تفویض نہیں کیا گیا۔ کورس الاٹمنٹ کے لیے اکیڈمک ایڈمنسٹریشن سے رجوع فرمائیں۔",
-      viewCurriculum: "نصاب کا جائزہ لیں",
+      createCourse: "نیا کورس شامل کریں",
+      emptyTitle: "کوئی کورس تفویض نہیں ہوا",
+      emptyDesc: "فی الوقت آپ کے کھاتے میں کوئی کورس موجود نہیں۔ آپ نیا کورس مسودہ تشکیل دے سکتے ہیں یا اکیڈمک انتظامیہ سے رابطہ فرما سکتے ہیں۔",
+      retry: "دوبارہ کوشش کریں",
+      editCourse: "کورس معلومات تدوین کریں",
+      viewCourse: "تفصیلات دیکھیں",
+      viewCurriculum: "عوامی پیش نظارہ",
       statusPublished: "شائع شدہ",
       statusDraft: "مسودہ",
       statusUnpublished: "غیر شائع شدہ",
       statusArchived: "محفوظ شدہ",
+      reviewDraft: "غیر جمع شدہ مسودہ",
+      reviewPending: "زیرِ انتظامی جائزہ",
+      reviewChanges: "ترامیم تجویز کردہ",
+      reviewApproved: "منظور شدہ",
+      reviewFeedbackTitle: "جائزہ کار کے نوٹس:",
+      lockedNotice: "ترمیم مقفل ہے (صرف مسودہ حالت میں ترمیم ممکن ہے)",
       sequentialMode: "مرحلہ وار تدریس",
       flexibleMode: "لچکدار رسائی",
+      levelFoundational: "بنیادی",
+      levelIntermediate: "متوسط",
+      levelAdvanced: "اعلیٰ",
     },
     ar: {
       welcome: "أستاذنا الفاضل",
-      dashboardSubtitle: "تفاصيل الدورات المكلفة والوحدات والدروس والطلاب المسجلين.",
+      dashboardSubtitle: "نظرة شاملة على مقرراتكم الدراسية، الوحدات، والطلاب المسجلين.",
       facultyBadge: "هيئة التدريس",
-      statCourses: "الدورات المكلفة",
+      statCourses: "إجمالي الدورات",
       statModules: "الوحدات الدراسية",
       statLessons: "إجمالي الدروس",
-      statStudents: "الطلاب المسجلون",
-      emptyTitle: "لا توجد دورات مكلفة حالياً",
-      emptyDesc: "لم يتم تكليف أي دورة دراسية لحسابكم في الوقت الحالي. يرجى مراجعة الإدارة الأكاديمية للاستفسار.",
-      viewCurriculum: "معاينة المنهج",
+      statStudents: "الطلاب النشطون",
+      createCourse: "إنشاء دورة جديدة",
+      emptyTitle: "لا توجد دورات مسندة حالياً",
+      emptyDesc: "لم يتم تعيين أي دورة لحسابكم حالياً. يمكنك بدء مسودة دورة جديدة أو مراجعة الإدارة الأكاديمية.",
+      retry: "إعادة المحاولة",
+      editCourse: "تعديل بيانات الدورة",
+      viewCourse: "عرض التفاصيل",
+      viewCurriculum: "المعاينة العامة",
       statusPublished: "منشور",
       statusDraft: "مسودة",
       statusUnpublished: "غير منشور",
       statusArchived: "مؤرشف",
+      reviewDraft: "مسودة غير مقدمة",
+      reviewPending: "قيد المراجعة الأكاديمية",
+      reviewChanges: "مطلوب تعديلات",
+      reviewApproved: "معتمد",
+      reviewFeedbackTitle: "ملاحظات المراجع:",
+      lockedNotice: "التعديل مقفل (يمكن التعديل فقط أثناء حالة المسودة)",
       sequentialMode: "تسلسل دراسي",
       flexibleMode: "وصول مرن",
+      levelFoundational: "تأسيسي",
+      levelIntermediate: "متوسط",
+      levelAdvanced: "متقدم",
     },
     en: {
       welcome: "Respected Faculty Member",
@@ -111,24 +143,99 @@ export default function TeacherDashboardPage({
       statCourses: "Assigned Courses",
       statModules: "Curriculum Modules",
       statLessons: "Total Lessons",
-      statStudents: "Active Enrolled Students",
+      statStudents: "Active Students",
+      createCourse: "Create New Course",
       emptyTitle: "No Courses Assigned Yet",
-      emptyDesc: "No academic courses are currently mapped to your instructor account. Please consult the Academic Administration for course scheduling.",
-      viewCurriculum: "View Curriculum",
+      emptyDesc: "No academic courses are currently mapped to your instructor account. You can create a new draft course or consult Academic Administration.",
+      retry: "Retry",
+      editCourse: "Edit Course Info",
+      viewCourse: "View Details",
+      viewCurriculum: "Public Preview",
       statusPublished: "Published",
       statusDraft: "Draft",
       statusUnpublished: "Unpublished",
       statusArchived: "Archived",
-      sequentialMode: "Sequential Unlocking",
+      reviewDraft: "Unsubmitted Draft",
+      reviewPending: "Pending Review",
+      reviewChanges: "Changes Requested",
+      reviewApproved: "Approved",
+      reviewFeedbackTitle: "Reviewer Feedback:",
+      lockedNotice: "Editing locked (editable only in draft status)",
+      sequentialMode: "Sequential",
       flexibleMode: "Flexible Access",
+      levelFoundational: "Foundational",
+      levelIntermediate: "Intermediate",
+      levelAdvanced: "Advanced",
     },
   }[locale];
 
-  // Aggregated real database metrics (zero fabrication)
+  // Aggregated metrics
   const totalCourses = courses.length;
-  const totalModules = courses.reduce((acc, c) => acc + c.total_modules, 0);
-  const totalLessons = courses.reduce((acc, c) => acc + c.total_lessons, 0);
-  const totalActiveStudents = courses.reduce((acc, c) => acc + c.active_students, 0);
+  const totalModules = courses.reduce((acc, c) => acc + (c.total_modules || 0), 0);
+  const totalLessons = courses.reduce((acc, c) => acc + (c.total_lessons || 0), 0);
+  const totalActiveStudents = courses.reduce((acc, c) => acc + (c.active_students || 0), 0);
+
+  // Helper for lifecycle badge
+  const renderStatusBadge = (status: string) => {
+    switch (status) {
+      case "PUBLISHED":
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            {t.statusPublished}
+          </span>
+        );
+      case "UNPUBLISHED":
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+            {t.statusUnpublished}
+          </span>
+        );
+      case "ARCHIVED":
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200">
+            {t.statusArchived}
+          </span>
+        );
+      case "DRAFT":
+      default:
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200">
+            {t.statusDraft}
+          </span>
+        );
+    }
+  };
+
+  // Helper for review status badge
+  const renderReviewBadge = (reviewStatus: string) => {
+    switch (reviewStatus) {
+      case "PENDING_REVIEW":
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+            {t.reviewPending}
+          </span>
+        );
+      case "CHANGES_REQUESTED":
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+            {t.reviewChanges}
+          </span>
+        );
+      case "APPROVED":
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            {t.reviewApproved}
+          </span>
+        );
+      case "DRAFT":
+      default:
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+            {t.reviewDraft}
+          </span>
+        );
+    }
+  };
 
   return (
     <div className="space-y-8" dir={isRtl ? "rtl" : "ltr"}>
@@ -146,8 +253,17 @@ export default function TeacherDashboardPage({
             {t.dashboardSubtitle}
           </p>
         </div>
-        <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
-          <ShieldCheck className="w-8 h-8 text-white" />
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/${locale}/portal/teacher/courses/new`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#0A5F42] hover:bg-[#F6F9F5] text-xs sm:text-sm font-bold shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t.createCourse}</span>
+          </Link>
+          <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-7 h-7 text-white" />
+          </div>
         </div>
       </div>
 
@@ -196,10 +312,19 @@ export default function TeacherDashboardPage({
 
       {/* Assigned Course List Section */}
       <div className="space-y-4">
-        <h2 className="text-lg font-bold text-[#1C2921] flex items-center gap-2">
-          <BookOpen className="w-5 h-5 text-[#0A5F42]" />
-          <span>{t.statCourses}</span>
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-[#1C2921] flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-[#0A5F42]" />
+            <span>{t.statCourses}</span>
+          </h2>
+          <Link
+            href={`/${locale}/portal/teacher/courses/new`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A5F42] hover:bg-[#074631] text-white text-xs font-semibold shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t.createCourse}</span>
+          </Link>
+        </div>
 
         {isLoading ? (
           <div className="p-12 rounded-2xl bg-white border border-[#DCE6D8] flex flex-col items-center justify-center space-y-3">
@@ -207,12 +332,21 @@ export default function TeacherDashboardPage({
             <p className="text-xs text-[#4A5E52]">Loading faculty courses...</p>
           </div>
         ) : error ? (
-          <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{error}</span>
+          <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              onClick={loadAssignedCourses}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 text-xs font-semibold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{t.retry}</span>
+            </button>
           </div>
         ) : courses.length === 0 ? (
-          /* Empty State — Zero Fabrication */
+          /* Empty State */
           <div className="p-8 sm:p-12 rounded-3xl bg-white border border-[#DCE6D8] text-center space-y-4 max-w-xl mx-auto">
             <div className="w-16 h-16 rounded-full bg-[#EAF2E7] text-[#0A5F42] mx-auto flex items-center justify-center">
               <BookOpen className="w-8 h-8" />
@@ -221,18 +355,31 @@ export default function TeacherDashboardPage({
             <p className="text-xs sm:text-sm text-[#4A5E52] leading-relaxed">
               {t.emptyDesc}
             </p>
+            <div className="pt-2">
+              <Link
+                href={`/${locale}/portal/teacher/courses/new`}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A5F42] hover:bg-[#074631] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t.createCourse}</span>
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {courses.map((course) => {
               const courseTitle =
                 locale === "ur"
-                  ? course.title_ur
+                  ? course.title_ur || course.title_en || course.slug
                   : locale === "ar"
-                  ? course.title_ar
-                  : course.title_en;
+                  ? course.title_ar || course.title_en || course.slug
+                  : course.title_en || course.slug;
 
-              const isPublished = course.status === "PUBLISHED";
+              // Strict Teacher Editing Rule:
+              // Allowed only if status == "DRAFT" AND review_status in ("DRAFT", "CHANGES_REQUESTED")
+              const isEditable =
+                course.status === "DRAFT" &&
+                (course.review_status === "DRAFT" || course.review_status === "CHANGES_REQUESTED");
 
               return (
                 <div
@@ -240,24 +387,37 @@ export default function TeacherDashboardPage({
                   className="p-6 rounded-3xl bg-white border border-[#DCE6D8] shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-6"
                 >
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          isPublished
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-amber-50 text-amber-700 border-amber-200"
-                        }`}
-                      >
-                        {isPublished ? t.statusPublished : t.statusDraft}
-                      </span>
-                      <span className="text-[11px] font-medium text-[#4A5E52]">
+                    {/* Status & Review Header */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {renderStatusBadge(course.status)}
+                        {renderReviewBadge(course.review_status)}
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#4A5E52] bg-[#F6F9F5] px-2.5 py-1 rounded-md border border-[#DCE6D8]">
                         {course.unlock_mode === "SEQUENTIAL" ? t.sequentialMode : t.flexibleMode}
                       </span>
                     </div>
 
-                    <h3 className="text-lg font-extrabold text-[#0A5F42] leading-snug">
-                      {courseTitle}
-                    </h3>
+                    {/* Course Title and Slug */}
+                    <div>
+                      <h3 className="text-lg font-extrabold text-[#0A5F42] leading-snug">
+                        {courseTitle}
+                      </h3>
+                      <p className="text-xs text-[#718779] font-mono mt-0.5" dir="ltr">
+                        /{course.slug}
+                      </p>
+                    </div>
+
+                    {/* Reviewer Feedback Box (if changes requested) */}
+                    {course.review_status === "CHANGES_REQUESTED" && course.review_feedback && (
+                      <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
+                        <div className="font-bold flex items-center gap-1.5 text-rose-900">
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>{t.reviewFeedbackTitle}</span>
+                        </div>
+                        <p className="leading-relaxed whitespace-pre-wrap">{course.review_feedback}</p>
+                      </div>
+                    )}
 
                     {/* Breakdown Metrics */}
                     <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#DCE6D8] text-center">
@@ -276,13 +436,39 @@ export default function TeacherDashboardPage({
                     </div>
                   </div>
 
-                  <div>
+                  {/* Actions Bar */}
+                  <div className="space-y-2 pt-2">
+                    {isEditable ? (
+                      <Link
+                        href={`/${locale}/portal/teacher/courses/${course.course_id}`}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A5F42] hover:bg-[#074631] text-white text-xs sm:text-sm font-semibold transition-colors shadow-xs"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                        <span>{t.editCourse}</span>
+                      </Link>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 py-1.5 px-3 rounded-lg border border-amber-200">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.lockedNotice}</span>
+                        </div>
+                        <Link
+                          href={`/${locale}/portal/teacher/courses/${course.course_id}`}
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F6F9F5] hover:bg-[#EAF2E7] text-[#0A5F42] border border-[#DCE6D8] text-xs sm:text-sm font-semibold transition-colors"
+                        >
+                          <Eye className="w-4 h-4" />
+                          <span>{t.viewCourse}</span>
+                        </Link>
+                      </div>
+                    )}
+
                     <Link
                       href={`/${locale}/courses/${course.slug}`}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F6F9F5] hover:bg-[#EAF2E7] text-[#0A5F42] border border-[#DCE6D8] text-xs sm:text-sm font-semibold transition-colors"
+                      target="_blank"
+                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-[#4A5E52] hover:text-[#0A5F42] text-xs font-medium transition-colors"
                     >
                       <span>{t.viewCurriculum}</span>
-                      <ExternalLink className="w-4 h-4" />
+                      <ExternalLink className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 </div>

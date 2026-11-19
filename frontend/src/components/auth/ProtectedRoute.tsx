@@ -13,7 +13,7 @@ interface ProtectedRouteProps {
   locale: Locale;
 }
 
-export function ProtectedRoute({ children, allowedRoles, locale }: ProtectedRouteProps) {
+function ProtectedRouteContent({ children, allowedRoles, locale }: ProtectedRouteProps) {
   const { user, isLoading, isAuthenticated } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
@@ -73,4 +73,18 @@ export function ProtectedRoute({ children, allowedRoles, locale }: ProtectedRout
   }
 
   return <>{children}</>;
+}
+
+export function ProtectedRoute(props: ProtectedRouteProps) {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-4">
+          <Loader2 className="w-10 h-10 text-[#0A5F42] animate-spin" />
+        </div>
+      }
+    >
+      <ProtectedRouteContent {...props} />
+    </React.Suspense>
+  );
 }
