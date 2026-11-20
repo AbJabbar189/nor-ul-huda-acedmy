@@ -416,6 +416,7 @@ export interface Dictionary {
     };
   };
   enrollment?: EnrollmentDictionary;
+  adminPayments?: AdminPaymentsDictionary;
 }
 
 export interface EnrollmentDictionary {
@@ -532,4 +533,170 @@ export interface PaymentSubmissionResult {
   verified_at?: string | null;
   created_at: string;
 }
+
+export interface AdminPaymentsDictionary {
+  pageTitle: string;
+  pageSubtitle: string;
+  accountsPageTitle: string;
+  accountsPageSubtitle: string;
+
+  // Stats
+  statTotalSubmissions: string;
+  statPendingVerification: string;
+  statVerified: string;
+  statRejected: string;
+  statTotalAmount: string;
+
+  // Filters & Search
+  filterAll: string;
+  filterStatus: string;
+  filterMethod: string;
+  filterSearchPlaceholder: string;
+  filterReset: string;
+
+  // Statuses
+  statusSubmitted: string;
+  statusVerified: string;
+  statusRejected: string;
+
+  // Table Columns
+  colStudent: string;
+  colCourse: string;
+  colMethod: string;
+  colTrxRef: string;
+  colAmount: string;
+  colDate: string;
+  colStatus: string;
+  colActions: string;
+
+  // Table State
+  loadingPayments: string;
+  noPaymentsFound: string;
+  noPaymentsFiltered: string;
+  pageInfo: string;
+  previousPage: string;
+  nextPage: string;
+  reviewPayment: string;
+
+  // Payment Detail
+  detailTitle: string;
+  studentSection: string;
+  courseSection: string;
+  paymentSection: string;
+  studentName: string;
+  studentEmail: string;
+  courseTitle: string;
+  amountPayable: string;
+  transactionRef: string;
+  paymentMethod: string;
+  submittedAt: string;
+  verifiedAt: string;
+  adminNotes: string;
+  receiptPreview: string;
+  loadingReceipt: string;
+  noReceiptAvailable: string;
+  receiptLoadError: string;
+  downloadReceipt: string;
+  openReceiptTab: string;
+
+  // Verification Modal
+  verifyModalTitle: string;
+  verifyNotice: string;
+  verifyNotesLabel: string;
+  verifyNotesPlaceholder: string;
+  confirmVerifyBtn: string;
+  verifyingBtn: string;
+  verifySuccess: string;
+
+  // Rejection Modal
+  rejectModalTitle: string;
+  rejectNotice: string;
+  rejectReasonLabel: string;
+  rejectReasonPlaceholder: string;
+  rejectReasonRequired: string;
+  confirmRejectBtn: string;
+  rejectingBtn: string;
+  rejectSuccess: string;
+
+  // Accounts Management
+  accountsTitle: string;
+  configureMethod: string;
+  editConfig: string;
+  statusConfigured: string;
+  statusNotConfigured: string;
+  statusActive: string;
+  statusInactive: string;
+  accountTitleLabel: string;
+  maskedNumberLabel: string;
+  accountIdentifierLabel: string;
+  bankNameLabel: string;
+  instructionsUrLabel: string;
+  instructionsArLabel: string;
+  instructionsEnLabel: string;
+  isActiveLabel: string;
+  deactivationWarning: string;
+  saveAccountBtn: string;
+  savingAccountBtn: string;
+  accountSavedSuccess: string;
+  cancelBtn: string;
+  closeBtn: string;
+}
+
+export interface AdminPaymentUser {
+  id: string;
+  full_name: string;
+  email: string;
+}
+
+export interface AdminPaymentCourse {
+  id: string;
+  title: string;
+  slug: string;
+}
+
+export interface AdminPaymentItem {
+  id: string;
+  user_id: string;
+  course_id: string;
+  enrollment_id?: string | null;
+  amount_pkr: number;
+  payment_method: string;
+  transaction_reference: string;
+  receipt_image_path?: string | null;
+  status: "SUBMITTED" | "VERIFIED" | "REJECTED" | string;
+  verified_by_user_id?: string | null;
+  verified_at?: string | null;
+  admin_notes?: string | null;
+  created_at: string;
+  user?: AdminPaymentUser | null;
+  course?: AdminPaymentCourse | null;
+}
+
+export interface AdminPaymentListResponse {
+  items: AdminPaymentItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface PaymentAccountConfigUpdatePayload {
+  account_title: string;
+  account_number_masked: string;
+  account_identifier?: string | null;
+  bank_name?: string | null;
+  instructions_ur?: string | null;
+  instructions_ar?: string | null;
+  instructions_en?: string | null;
+  is_active: boolean;
+}
+
+export interface PaymentVerifyPayload {
+  admin_notes?: string;
+}
+
+export interface PaymentRejectPayload {
+  admin_notes: string;
+}
+
 

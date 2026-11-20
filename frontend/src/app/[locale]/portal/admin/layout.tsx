@@ -1,13 +1,78 @@
 "use client";
 
-import React, { use } from "react";
+import React, { use, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { ClipboardCheck, LogOut, Home, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark } from "lucide-react";
+
+function AdminNavLinks({
+  locale,
+  navLabels,
+  canReviewCourses,
+  canManageFinance,
+}: {
+  locale: Locale;
+  navLabels: any;
+  canReviewCourses: boolean;
+  canManageFinance: boolean;
+}) {
+  const pathname = usePathname();
+  const isReviewsActive =
+    pathname === `/${locale}/portal/admin` ||
+    pathname.startsWith(`/${locale}/portal/admin/reviews`);
+  const isPaymentsActive = pathname.startsWith(`/${locale}/portal/admin/payments`);
+  const isAccountsActive = pathname.startsWith(`/${locale}/portal/admin/payment-accounts`);
+
+  return (
+    <div className="flex items-center gap-1 sm:gap-2">
+      {canReviewCourses && (
+        <Link
+          href={`/${locale}/portal/admin`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            isReviewsActive
+              ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+              : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+          }`}
+        >
+          <ClipboardCheck className="w-3.5 h-3.5" />
+          <span>{navLabels.reviewQueue}</span>
+        </Link>
+      )}
+
+      {canManageFinance && (
+        <>
+          <Link
+            href={`/${locale}/portal/admin/payments`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isPaymentsActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>{navLabels.payments}</span>
+          </Link>
+
+          <Link
+            href={`/${locale}/portal/admin/payment-accounts`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isAccountsActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <Landmark className="w-3.5 h-3.5" />
+            <span>{navLabels.paymentAccounts}</span>
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function AdminPortalLayout({
   children,
@@ -32,31 +97,40 @@ export default function AdminPortalLayout({
     ur: {
       portalTitle: "ایڈمن پورٹل",
       reviewQueue: "جائزہ قطار",
+      payments: "ادائیگیاں",
+      paymentAccounts: "ادائیگی کھاتے",
       home: "مرکزی صفحہ",
       logout: "لاگ آؤٹ",
       roleSuperAdmin: "سپر ایڈمن",
       roleAdmin: "انتظامیہ",
       roleAcademicManager: "اکیڈمک مینیجر",
+      roleFinanceManager: "فنانس مینیجر",
       roleDefault: "انتظامی رکن",
     },
     ar: {
       portalTitle: "بوابة الإدارة",
       reviewQueue: "قائمة المراجعة",
+      payments: "المدفوعات",
+      paymentAccounts: "حسابات الدفع",
       home: "الرئيسية",
       logout: "تسجيل الخروج",
       roleSuperAdmin: "مشرف عام",
       roleAdmin: "إدارة",
       roleAcademicManager: "مدير أكاديمي",
+      roleFinanceManager: "مدير مالي",
       roleDefault: "عضو إدارة",
     },
     en: {
       portalTitle: "Admin Portal",
       reviewQueue: "Review Queue",
+      payments: "Payments",
+      paymentAccounts: "Payment Accounts",
       home: "Main Site",
       logout: "Sign Out",
       roleSuperAdmin: "Super Admin",
       roleAdmin: "Administrator",
       roleAcademicManager: "Academic Manager",
+      roleFinanceManager: "Finance Manager",
       roleDefault: "Staff",
     },
   }[locale];
@@ -65,13 +139,24 @@ export default function AdminPortalLayout({
     if (!user?.roles) return navLabels.roleDefault;
     if (user.roles.includes("SUPER_ADMIN")) return navLabels.roleSuperAdmin;
     if (user.roles.includes("ADMIN")) return navLabels.roleAdmin;
+    if (user.roles.includes("FINANCE_MANAGER")) return navLabels.roleFinanceManager;
     if (user.roles.includes("ACADEMIC_MANAGER")) return navLabels.roleAcademicManager;
     return navLabels.roleDefault;
   };
 
+  const roles = user?.roles || [];
+  const canReviewCourses =
+    roles.includes("SUPER_ADMIN") ||
+    roles.includes("ADMIN") ||
+    roles.includes("ACADEMIC_MANAGER");
+  const canManageFinance =
+    roles.includes("SUPER_ADMIN") ||
+    roles.includes("ADMIN") ||
+    roles.includes("FINANCE_MANAGER");
+
   return (
     <ProtectedRoute
-      allowedRoles={["SUPER_ADMIN", "ADMIN", "ACADEMIC_MANAGER"]}
+      allowedRoles={["SUPER_ADMIN", "ADMIN", "ACADEMIC_MANAGER", "FINANCE_MANAGER"]}
       locale={locale}
     >
       <div className="min-h-screen bg-[#F6F9F5] flex flex-col" dir={isRtl ? "rtl" : "ltr"}>
@@ -100,14 +185,16 @@ export default function AdminPortalLayout({
               </Link>
             </div>
 
-            <nav className="flex items-center gap-2 sm:gap-4">
-              <Link
-                href={`/${locale}/portal/admin`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] bg-[#EAF2E7] hover:bg-[#DCE6D8] transition-colors"
-              >
-                <ClipboardCheck className="w-3.5 h-3.5" />
-                <span>{navLabels.reviewQueue}</span>
-              </Link>
+            <nav className="flex items-center gap-1 sm:gap-2">
+              <Suspense fallback={<div className="h-8 w-32" />}>
+                <AdminNavLinks
+                  locale={locale}
+                  navLabels={navLabels}
+                  canReviewCourses={canReviewCourses}
+                  canManageFinance={canManageFinance}
+                />
+              </Suspense>
+
               <Link
                 href={`/${locale}`}
                 className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
