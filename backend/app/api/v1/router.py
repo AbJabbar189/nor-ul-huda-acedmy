@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     health,
     inquiries,
     lms_admin,
+    lms_courses,
     lms_student,
     students,
 )
@@ -17,6 +18,8 @@ api_router.include_router(admin.router, tags=["Administration"])
 api_router.include_router(students.router, tags=["Students"])
 api_router.include_router(courses.router, tags=["Courses"])
 api_router.include_router(inquiries.router, tags=["Inquiries"])
+api_router.include_router(lms_courses.router, tags=["LMS Public Courses"])
 api_router.include_router(lms_admin.router, tags=["LMS Administration"])
 api_router.include_router(lms_student.router, tags=["LMS Student"])
+
 
