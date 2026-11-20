@@ -27,6 +27,46 @@ export interface CourseData {
   learningOutcomes?: string[];
 }
 
+export interface LmsCategoryPublic {
+  id: string;
+  slug: string;
+  title_ur: string;
+  title_ar: string;
+  title_en: string;
+  title?: string;
+}
+
+export interface LmsCourseListItem {
+  id: string;
+  slug: string;
+  title: string;
+  title_ur?: string | null;
+  title_ar?: string | null;
+  title_en?: string | null;
+  short_description?: string | null;
+  category?: LmsCategoryPublic | null;
+  level: string;
+  duration_weeks?: number | null;
+  price_pkr?: number | null;
+  discount_price_pkr?: number | null;
+  currency: string;
+  instructor_name?: string | null;
+  modules_count: number;
+  lessons_count: number;
+  has_free_preview: boolean;
+  unlock_mode: string;
+  available_locales: string[];
+  created_at?: string | null;
+}
+
+export interface LmsCourseListResponse {
+  items: LmsCourseListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
 export interface ResourceItem {
   id: string;
   title: string;
@@ -201,6 +241,20 @@ export interface Dictionary {
     allLevels: string;
     viewCourseBtn: string;
     preRegisterBtn: string;
+    freeBadge?: string;
+    freePreviewBadge?: string;
+    durationWeeks?: string;
+    modulesCount?: string;
+    lessonsCount?: string;
+    instructor?: string;
+    noCoursesFound?: string;
+    noCoursesDesc?: string;
+    errorLoading?: string;
+    retryBtn?: string;
+    previousPage?: string;
+    nextPage?: string;
+    pageOf?: string;
+    showingCourses?: string;
   };
   courseDetailPage: {
     draftNotice: string;
