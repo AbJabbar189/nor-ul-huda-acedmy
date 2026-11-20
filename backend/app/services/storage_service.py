@@ -223,3 +223,152 @@ def delete_resource_file(relative_path: str) -> bool:
         )
         return False
 
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Payment Receipt Storage
+# ──────────────────────────────────────────────────────────────────────────────
+
+RECEIPTS_BASE: Path = Path(
+    os.getenv(
+        "PROTECTED_RECEIPTS_PATH",
+        str(Path(__file__).parent.parent.parent / "storage" / "protected" / "receipts"),
+    )
+)
+
+MAX_RECEIPT_SIZE_BYTES: int = int(os.getenv("MAX_RECEIPT_BYTES", str(5 * 1024 * 1024)))  # 5 MB
+
+ALLOWED_RECEIPT_EXTENSIONS: set[str] = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+
+ALLOWED_RECEIPT_MIME_TYPES: set[str] = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf",
+}
+
+
+def _verify_receipt_magic_bytes(header: bytes, ext: str) -> bool:
+    if ext in {".jpg", ".jpeg"}:
+        return header.startswith(b"\xff\xd8\xff")
+    if ext == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext == ".webp":
+        return len(header) >= 12 and header.startswith(b"RIFF") and header[8:12] == b"WEBP"
+    if ext == ".pdf":
+        return header.startswith(b"%PDF-")
+    return False
+
+
+def validate_receipt_upload(upload: UploadFile) -> None:
+    """
+    Validate that the uploaded receipt file has an allowed extension and MIME type.
+    """
+    if not upload.filename:
+        raise HTTPException(
+            status_code=422,
+            detail="Receipt file has no filename.",
+        )
+
+    ext = Path(upload.filename).suffix.lower()
+    if ext not in ALLOWED_RECEIPT_EXTENSIONS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Receipt file type '{ext}' is not permitted. Allowed: {sorted(ALLOWED_RECEIPT_EXTENSIONS)}",
+        )
+
+    content_type = upload.content_type or ""
+    if content_type and content_type not in ALLOWED_RECEIPT_MIME_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Content-Type '{content_type}' is not allowed for receipts. Permitted: {sorted(ALLOWED_RECEIPT_MIME_TYPES)}",
+        )
+
+
+async def save_receipt_file(
+    upload: UploadFile,
+    user_id: str,
+) -> tuple[str, int, str]:
+    """
+    Persist an uploaded receipt file to protected storage with magic byte validation and 5MB limit.
+
+    Returns:
+      (relative_file_path, file_size_bytes, content_type)
+    """
+    validate_receipt_upload(upload)
+
+    user_receipts_dir = RECEIPTS_BASE / user_id
+    user_receipts_dir.mkdir(parents=True, exist_ok=True)
+
+    ext = Path(upload.filename or "").suffix.lower()
+    unique_prefix = uuid.uuid4().hex[:12]
+    safe_name = _sanitize_filename(upload.filename or f"receipt{ext}")
+    dest_filename = f"{unique_prefix}_{safe_name}"
+    dest_path = user_receipts_dir / dest_filename
+
+    total_bytes = 0
+    first_chunk = True
+
+    try:
+        async with aiofiles.open(dest_path, "wb") as out_f:
+            while True:
+                chunk = await upload.read(STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+
+                if first_chunk:
+                    if not _verify_receipt_magic_bytes(chunk, ext):
+                        await out_f.close()
+                        dest_path.unlink(missing_ok=True)
+                        raise HTTPException(
+                            status_code=422,
+                            detail="Receipt file header does not match its declared type/extension.",
+                        )
+                    first_chunk = False
+
+                total_bytes += len(chunk)
+                if total_bytes > MAX_RECEIPT_SIZE_BYTES:
+                    await out_f.close()
+                    dest_path.unlink(missing_ok=True)
+                    raise HTTPException(
+                        status_code=422,
+                        detail=(
+                            f"Receipt exceeds maximum allowed size of "
+                            f"{MAX_RECEIPT_SIZE_BYTES // (1024*1024)} MB."
+                        ),
+                    )
+                await out_f.write(chunk)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Receipt storage error. Please try again.",
+        ) from exc
+
+    if total_bytes == 0:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="Uploaded receipt file is empty.")
+
+    relative_path = f"{user_id}/{dest_filename}"
+    content_type = upload.content_type or (
+        "application/pdf" if ext == ".pdf" else f"image/{ext.lstrip('.')}"
+    )
+    return relative_path, total_bytes, content_type
+
+
+def resolve_receipt_path(relative_path: str) -> Path:
+    """
+    Resolve the absolute filesystem path of a stored receipt.
+    Guarantees no directory traversal outside RECEIPTS_BASE.
+    """
+    abs_path = (RECEIPTS_BASE / relative_path).resolve()
+    try:
+        abs_path.relative_to(RECEIPTS_BASE.resolve())
+    except ValueError:
+        raise FileNotFoundError("Path traversal attempt detected.")
+    if not abs_path.is_file():
+        raise FileNotFoundError(f"Receipt file not found: {relative_path}")
+    return abs_path
+
+

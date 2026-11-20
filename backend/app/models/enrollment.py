@@ -1,3 +1,4 @@
+from enum import Enum
 import uuid
 from datetime import datetime
 from typing import List, Optional
@@ -13,6 +14,16 @@ from app.db.base import Base, TimestampMixin
 
 def gen_uuid() -> str:
     return str(uuid.uuid4())
+
+
+class EnrollmentStatus(str, Enum):
+    PENDING_PAYMENT = "PENDING_PAYMENT"
+    PAYMENT_SUBMITTED = "PAYMENT_SUBMITTED"
+    PAYMENT_REJECTED = "PAYMENT_REJECTED"
+    ACTIVE = "ACTIVE"
+    SUSPENDED = "SUSPENDED"
+    COMPLETED = "COMPLETED"
+    EXPIRED = "EXPIRED"
 
 
 class Enrollment(Base, TimestampMixin):

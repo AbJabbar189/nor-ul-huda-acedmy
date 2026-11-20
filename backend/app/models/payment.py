@@ -1,3 +1,4 @@
+from enum import Enum
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -15,6 +16,19 @@ from app.db.base import Base, TimestampMixin
 
 def gen_uuid() -> str:
     return str(uuid.uuid4())
+
+
+class PaymentStatus(str, Enum):
+    SUBMITTED = "SUBMITTED"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+    REFUNDED = "REFUNDED"
+
+
+class PaymentMethodCode(str, Enum):
+    JAZZCASH = "JAZZCASH"
+    EASYPAISA = "EASYPAISA"
+    BANK_TRANSFER = "BANK_TRANSFER"
 
 
 class Payment(Base, TimestampMixin):
@@ -119,6 +133,10 @@ class PaymentAccountConfig(Base, TimestampMixin):
     account_number_masked: Mapped[str] = mapped_column(
         String(100),
         nullable=False,
+    )
+    account_identifier: Mapped[Optional[str]] = mapped_column(
+        String(100),
+        nullable=True,
     )
     bank_name: Mapped[Optional[str]] = mapped_column(
         String(150),
