@@ -14,6 +14,7 @@ import { apiFetch } from "../../lib/api-client";
 import { Breadcrumbs } from "../ui/Breadcrumbs";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { CourseEnrollmentCTA } from "./CourseEnrollmentCTA";
 import {
   Clock,
   BookOpen,
@@ -742,16 +743,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
               </h3>
 
               <div className="space-y-3">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  href={`/${locale}/contact?course=${course.id}&type=PRE_REGISTRATION`}
-                  data-testid="primary-inquire-btn"
-                  icon={<Send className="w-4 h-4" />}
-                  className="w-full justify-center"
-                >
-                  {t.inquireBtn}
-                </Button>
+                <CourseEnrollmentCTA
+                  course={course}
+                  locale={locale}
+                  dict={dict}
+                />
 
                 <Button
                   variant="whatsapp"

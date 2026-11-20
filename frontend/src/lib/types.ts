@@ -415,4 +415,121 @@ export interface Dictionary {
       }[];
     };
   };
+  enrollment?: EnrollmentDictionary;
 }
+
+export interface EnrollmentDictionary {
+  enrollNow: string;
+  enrollFree: string;
+  enrolling: string;
+  continuePayment: string;
+  paymentUnderReview: string;
+  paymentRejectedResubmit: string;
+  continueLearning: string;
+  alreadyEnrolled: string;
+  enrollmentSuspended: string;
+  courseCompleted: string;
+  checkoutTitle: string;
+  payableTuition: string;
+  originalPrice: string;
+  discountedPrice: string;
+  freeCourse: string;
+  selectPaymentMethod: string;
+  accountTitle: string;
+  accountNumber: string;
+  bankName: string;
+  copy: string;
+  copied: string;
+  transferInstructionsTitle: string;
+  step1: string;
+  step2: string;
+  step3: string;
+  step4: string;
+  transactionReferenceLabel: string;
+  transactionReferencePlaceholder: string;
+  uploadReceiptLabel: string;
+  uploadPrompt: string;
+  supportedFormats: string;
+  removeFile: string;
+  changeFile: string;
+  submitPaymentProof: string;
+  submittingProof: string;
+  successTitle: string;
+  successDesc: string;
+  successNotice: string;
+  goToStudentPortal: string;
+  close: string;
+  noPaymentMethods: string;
+  contactAdmissions: string;
+  previousRejectionNotice: string;
+  pleaseResubmit: string;
+  fileSizeExceeded: string;
+  invalidFileType: string;
+  missingReference: string;
+  missingReceipt: string;
+  freeEnrollmentSuccess: string;
+}
+
+export interface PaymentAccountConfigPublic {
+  id: string;
+  method_code: string;
+  account_title: string;
+  account_number_masked: string;
+  account_identifier?: string | null;
+  bank_name?: string | null;
+  instructions_ur?: string | null;
+  instructions_ar?: string | null;
+  instructions_en?: string | null;
+  is_active: boolean;
+}
+
+export interface EnrollmentResponseData {
+  id: string;
+  user_id: string;
+  course_id: string;
+  status: string;
+  payable_amount: number;
+  is_free: boolean;
+  enrolled_at?: string | null;
+  created_at: string;
+}
+
+export interface StudentEnrollmentCourseInfo {
+  id: string;
+  title: string;
+  slug: string;
+  category_slug?: string | null;
+  level: string;
+  price_pkr?: number | null;
+  discount_price_pkr?: number | null;
+  payable_amount: number;
+  cover_image_url?: string | null;
+}
+
+export interface StudentEnrollmentData {
+  id: string;
+  course_id: string;
+  status: string;
+  enrolled_at?: string | null;
+  created_at: string;
+  course: StudentEnrollmentCourseInfo;
+  latest_payment_status?: string | null;
+  latest_payment_id?: string | null;
+  latest_payment_notes?: string | null;
+}
+
+export interface PaymentSubmissionResult {
+  id: string;
+  user_id: string;
+  course_id: string;
+  enrollment_id?: string | null;
+  amount_pkr: number;
+  payment_method: string;
+  transaction_reference: string;
+  receipt_image_path?: string | null;
+  status: string;
+  admin_notes?: string | null;
+  verified_at?: string | null;
+  created_at: string;
+}
+
