@@ -99,6 +99,7 @@ export default function AdminReviewDashboardPage({
       tableColPubStatus: "اشاعتی کیفیت",
       tableColAction: "جائزہ کارروائی",
       actionStageNotice: "تفصیلی جائزہ (مرحلہ 6.4.4.3)",
+      inspectReviewBtn: "تفصیلی جائزہ لیں",
       returnToPendingBtn: "زیرِ جائزہ قطار پر واپس جائیں",
       refresh: "تازہ کریں",
       loading: "جائزہ قطار لوڈ ہو رہی ہے...",
@@ -145,6 +146,7 @@ export default function AdminReviewDashboardPage({
       tableColPubStatus: "حالة النشر",
       tableColAction: "إجراء المراجعة",
       actionStageNotice: "تفاصيل المراجعة (المرحلة 6.4.4.3)",
+      inspectReviewBtn: "معاينة ومراجعة الدورة",
       returnToPendingBtn: "العودة إلى قائمة قيد المراجعة",
       refresh: "تحديث",
       loading: "جارٍ تحميل قائمة المراجعة...",
@@ -191,6 +193,7 @@ export default function AdminReviewDashboardPage({
       tableColPubStatus: "Publication Status",
       tableColAction: "Review Action",
       actionStageNotice: "Review Detail (Stage 6.4.4.3)",
+      inspectReviewBtn: "Inspect & Review",
       returnToPendingBtn: "Return to Pending Queue",
       refresh: "Refresh",
       loading: "Loading review queue...",
@@ -680,15 +683,15 @@ export default function AdminReviewDashboardPage({
                           {getStatusBadge(course.status)}
                         </td>
 
-                        {/* Actions (Informative badge - No broken links, review detail interaction is Stage 6.4.4.3) */}
+                        {/* Actions (Link to Review Detail page) */}
                         <td className="py-4 px-4 whitespace-nowrap">
-                          <span
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F6F9F5] text-[#0A5F42] border border-[#DCE6D8] text-[11px] font-semibold cursor-default select-none"
-                            title={t.actionStageNotice}
+                          <Link
+                            href={`/${locale}/portal/admin/reviews/${course.id}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EAF2E7] hover:bg-[#DCE6D8] text-[#0A5F42] text-[11px] font-bold shadow-2xs transition-all hover:scale-102 cursor-pointer"
                           >
                             <ClipboardCheck className="w-3.5 h-3.5" />
-                            <span>{t.actionStageNotice}</span>
-                          </span>
+                            <span>{t.inspectReviewBtn}</span>
+                          </Link>
                         </td>
                       </tr>
                     );
@@ -732,9 +735,13 @@ export default function AdminReviewDashboardPage({
                             : t.unassignedInstructor}
                         </span>
                       </div>
-                      <span className="text-[10px] font-medium text-[#4A5E52] bg-[#EAF2E7] px-2 py-0.5 rounded-md">
-                        {t.actionStageNotice}
-                      </span>
+                      <Link
+                        href={`/${locale}/portal/admin/reviews/${course.id}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0A5F42] hover:underline"
+                      >
+                        <span>{t.inspectReviewBtn}</span>
+                        <ArrowRight className={`w-3.5 h-3.5 ${isRtl ? "rotate-180" : ""}`} />
+                      </Link>
                     </div>
                   </div>
                 );
