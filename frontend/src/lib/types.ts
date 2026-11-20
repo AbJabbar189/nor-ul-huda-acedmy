@@ -67,6 +67,54 @@ export interface LmsCourseListResponse {
   total_pages: number;
 }
 
+export interface LmsLessonOutlinePublic {
+  id: string;
+  order_index: number;
+  title: string;
+  title_ur?: string;
+  title_ar?: string;
+  title_en?: string;
+  lesson_type: "VIDEO" | "TEXT" | "HYBRID" | "RESOURCE_ONLY" | string;
+  duration_seconds: number;
+  is_free_preview: boolean;
+}
+
+export interface LmsModuleOutlinePublic {
+  id: string;
+  order_index: number;
+  title: string;
+  title_ur?: string;
+  title_ar?: string;
+  title_en?: string;
+  lessons: LmsLessonOutlinePublic[];
+}
+
+export interface LmsCourseDetailPublic {
+  id: string;
+  slug: string;
+  title: string;
+  title_ur?: string | null;
+  title_ar?: string | null;
+  title_en?: string | null;
+  short_description?: string | null;
+  full_description?: string | null;
+  highlights: string[];
+  category?: LmsCategoryPublic | null;
+  level: string;
+  duration_weeks?: number | null;
+  price_pkr?: number | null;
+  discount_price_pkr?: number | null;
+  currency: string;
+  instructor_name?: string | null;
+  unlock_mode: string;
+  total_modules: number;
+  total_lessons: number;
+  has_free_preview: boolean;
+  available_locales: string[];
+  created_at?: string | null;
+  modules: LmsModuleOutlinePublic[];
+}
+
 export interface ResourceItem {
   id: string;
   title: string;
@@ -267,6 +315,27 @@ export interface Dictionary {
     inquireBtn: string;
     whatsappBtn: string;
     backToCourses: string;
+    freeBadge?: string;
+    freePreviewBadge?: string;
+    durationWeeks?: string;
+    modulesCount?: string;
+    lessonsCount?: string;
+    instructor?: string;
+    tuition?: string;
+    courseNotFoundTitle?: string;
+    courseNotFoundDesc?: string;
+    emptyCurriculumTitle?: string;
+    emptyCurriculumDesc?: string;
+    loadingCourse?: string;
+    errorTitle?: string;
+    errorDesc?: string;
+    retryBtn?: string;
+    moduleBadge?: string;
+    lessonBadge?: string;
+    overviewTitle?: string;
+    highlightsTitle?: string;
+    expandAll?: string;
+    collapseAll?: string;
   };
   resourcesPage: {
     badge: string;
