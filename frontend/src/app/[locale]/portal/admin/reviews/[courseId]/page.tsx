@@ -35,6 +35,10 @@ import {
   User,
   ExternalLink,
   ListChecks,
+  Globe,
+  Archive,
+  RotateCcw,
+  History,
 } from "lucide-react";
 
 interface CourseTranslation {
@@ -180,6 +184,15 @@ export default function AdminCourseReviewDetailPage({
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [decisionSuccess, setDecisionSuccess] = useState<string | null>(null);
 
+  // Course Lifecycle Modals & State (Stage 6.4.4.4)
+  const [showPublishModal, setShowPublishModal] = useState<boolean>(false);
+  const [showUnpublishModal, setShowUnpublishModal] = useState<boolean>(false);
+  const [showArchiveModal, setShowArchiveModal] = useState<boolean>(false);
+  const [showRestoreModal, setShowRestoreModal] = useState<boolean>(false);
+  const [isSubmittingLifecycle, setIsSubmittingLifecycle] = useState<boolean>(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [lifecycleSuccess, setLifecycleSuccess] = useState<string | null>(null);
+
   // Reviewer Quality Checklist items (local state)
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
     titleAndDesc: false,
@@ -284,6 +297,48 @@ export default function AdminCourseReviewDetailPage({
       levelAdvanced: "اعلیٰ",
       modeFlexible: "لچکدار رسائی",
       modeSequential: "مرحلہ وار تدریس",
+      // Lifecycle Management Strings (Stage 6.4.4.4)
+      lifecycleHeading: "کورس نظم و اشاعت",
+      lifecycleSubheading: "تعلیمی کیٹلاگ میں دستیابی اور کیفیت کا انتظام",
+      publishBtn: "کورس شائع کریں",
+      unpublishBtn: "کورس غیر شائع کریں",
+      archiveBtn: "کورس آرکائیو کریں",
+      restoreBtn: "کورس بحال کریں",
+      publishEligibleNotice: "یہ کورس تعلیمی جائزے میں منظور ہو چکا ہے اور طلبہ کے لیے شائع ہونے کا اہل ہے۔",
+      publishDisabledNotice: "اشاعت کے لیے تعلیمی جائزہ کار کی باقاعدہ منظوری (APPROVED) لازمی ہے۔",
+      currentStatusLabel: "موجودہ اشاعتی کیفیت:",
+      statusPublishedDesc: "کورس فعال ہے اور رجسٹرڈ طلبہ کے لیے مکمل دستیاب ہے۔",
+      statusUnpublishedDesc: "کورس غیر شائع شدہ ہے اور عام طلبہ کے لیے پوشیدہ ہے۔",
+      statusArchivedDesc: "کورس آرکائیو شدہ ہے، فعال نصاب سے خارج مگر تاریخی ریکارڈ محفوظ ہے۔",
+      statusDraftDesc: "کورس ابتدائی مسوداتی حالت میں ہے۔",
+      publishModalTitle: "کورس کی اشاعت کی تصدیق؟",
+      publishModalBody: "اس کورس کو شائع کرنے سے یہ اکیڈمی کے کیٹلاگ میں شامل ہو جائے گا اور رجسٹرڈ طلبہ کے لیے فوری دستیاب ہو جائے گا۔ تمام منظور شدہ اسباق اور تعلیمی وسائل طلبہ کے پورٹل پر ظاہر ہوں گے۔ کیا آپ اس کورس کو شائع کرنا چاہتے ہیں؟",
+      publishModalConfirmBtn: "ہاں، کورس شائع کریں",
+      publishing: "کورس شائع ہو رہا ہے...",
+      publishSuccess: "کورس کامیابی سے شائع کر دیا گیا ہے اور اب طلبہ کے لیے دستیاب ہے۔",
+      unpublishModalTitle: "کورس غیر شائع کرنے کی تصدیق؟",
+      unpublishModalBody: "اس کورس کو غیر شائع کرنے سے یہ اکیڈمی کے عمومی کیٹلاگ سے ہٹ جائے گا اور نئے طلبہ اس میں داخلہ نہیں لے سکیں گے۔ پہلے سے زیرِ تعلیم طلبہ کی رسائی عارضی طور پر معطل ہو سکتی ہے۔ کیا آپ کورس کو غیر شائع کرنا چاہتے ہیں؟",
+      unpublishModalConfirmBtn: "ہاں، غیر شائع کریں",
+      unpublishing: "غیر شائع کیا جا رہا ہے...",
+      unpublishSuccess: "کورس کامیابی سے غیر شائع کر دیا گیا ہے۔",
+      archiveModalTitle: "کورس آرکائیو کرنے کی تصدیق؟",
+      archiveModalBody: "کورس کو آرکائیو کرنے سے یہ فعال نصاب اور تلاش سے خارج ہو جائے گا مگر اس کا تمام ڈیٹا اور تعلیمی ریکارڈ محفوظ رہے گا۔ یہ عمل کورس کو حذف نہیں کرتا۔ کیا آپ کورس کو آرکائیو کرنا چاہتے ہیں؟",
+      archiveModalConfirmBtn: "ہاں، آرکائیو کریں",
+      archiving: "آرکائیو کیا جا رہا ہے...",
+      archiveSuccess: "کورس کامیابی سے آرکائیو کر دیا گیا ہے۔",
+      restoreModalTitle: "کورس بحال کرنے کی تصدیق؟",
+      restoreModalBody: "اس کورس کو آرکائیو سے بحال کرنے سے یہ انتظامی فہرستوں میں غیر شائع حالت میں واپس آ جائے گا، جہاں سے ضرورت پڑنے پر اسے دوبارہ شائع کیا جا سکے گا۔ کیا آپ بحال کرنا چاہتے ہیں؟",
+      restoreModalConfirmBtn: "ہاں، کورس بحال کریں",
+      restoring: "بحالی جاری ہے...",
+      restoreSuccess: "کورس کامیابی سے بحال کر دیا گیا ہے۔",
+      statusUpdateSuccess: "کورس کی کیفیت کامیابی سے تبدیل کر دی گئی ہے۔",
+      lifecycleErrorDefault: "کورس کی کیفیت تبدیل کرنے میں ناکامی۔",
+      auditHistoryHeading: "جائزہ و اشاعت کی تاریخچہ",
+      auditTrailNotice: "تمام کیفیت و اشاعت کی تبدیلیاں خودکار سیکیورٹی آڈٹ لاگ میں محفوظ کی جاتی ہیں۔",
+      badgeArchived: "آرکائیو شدہ",
+      badgeDraft: "مسودہ",
+      reviewedAtLabel: "جائزہ کی تاریخ:",
+      reviewedByLabel: "جائزہ کار آئی ڈی:",
     },
     ar: {
       backToQueue: "العودة إلى قائمة المراجعة",
@@ -374,6 +429,48 @@ export default function AdminCourseReviewDetailPage({
       levelAdvanced: "متقدم",
       modeFlexible: "وصول مرن",
       modeSequential: "تسلسل دراسي",
+      // Lifecycle Management Strings (Stage 6.4.4.4)
+      lifecycleHeading: "إدارة النشر ودورة الحياة",
+      lifecycleSubheading: "إدارة التوفر في دليل الأكاديمية وحالة النشر",
+      publishBtn: "نشر الدورة",
+      unpublishBtn: "إلغاء نشر الدورة",
+      archiveBtn: "أرشفة الدورة",
+      restoreBtn: "استعادة الدورة",
+      publishEligibleNotice: "تمت الموافقة الأكاديمية على هذه الدورة وهي مؤهلة الآن للنشر للطلاب.",
+      publishDisabledNotice: "يتطلب النشر موافقة المراجعة الأكاديمية (APPROVED) أولاً.",
+      currentStatusLabel: "حالة النشر الحالية:",
+      statusPublishedDesc: "الدورة منشورة ومتاحة بالكامل للطلاب المسجلين.",
+      statusUnpublishedDesc: "الدورة غير منشورة ومخفية عن عامة الطلاب.",
+      statusArchivedDesc: "الدورة مؤرشفة ومستبعدة من المناهج النشطة مع الاحتفاظ بسجلاتها.",
+      statusDraftDesc: "الدورة في مرحلة المسودة الأولية.",
+      publishModalTitle: "تأكيد نشر الدورة التدريبية؟",
+      publishModalBody: "بنشر هذه الدورة التدريبية، ستصبح متاحة فوراً للطلاب المسجلين في دليل الأكاديمية. ستظهر جميع الدروس والموارد المعتمدة في بوابة الطلاب. هل تريد تأكيد النشر؟",
+      publishModalConfirmBtn: "نعم، انشر الدورة",
+      publishing: "جاري النشر...",
+      publishSuccess: "تم نشر الدورة بنجاح وأصبحت متاحة للطلاب الآن.",
+      unpublishModalTitle: "تأكيد إلغاء نشر الدورة؟",
+      unpublishModalBody: "بإلغاء نشر هذه الدورة، ستتم إزالتها من الدليل العام ولن يتمكن الطلاب الجدد من التسجيل. قد تتأثر إمكانية وصول الطلاب الحاليين مؤقتاً. هل ترغب في المتابعة؟",
+      unpublishModalConfirmBtn: "نعم، إلغاء النشر",
+      unpublishing: "جاري إلغاء النشر...",
+      unpublishSuccess: "تم إلغاء نشر الدورة بنجاح.",
+      archiveModalTitle: "تأكيد أرشفة الدورة؟",
+      archiveModalBody: "ستؤدي أرشفة الدورة إلى استبعادها من المناهج النشطة والبحث مع الاحتفاظ بجميع السجلات والمحتوى التعليمي بأمان. هل تريد المتابعة؟",
+      archiveModalConfirmBtn: "نعم، أرشفة",
+      archiving: "جاري الأرشفة...",
+      archiveSuccess: "تمت أرشفة الدورة بنجاح.",
+      restoreModalTitle: "تأكيد استعادة الدورة؟",
+      restoreModalBody: "ستؤدي استعادة هذه الدورة من الأرشيف إلى إعادتها إلى حالة غير منشورة في القوائم الإدارية، مما يتيح إعادة نشرها لاحقاً. هل ترغب في الاستعادة؟",
+      restoreModalConfirmBtn: "نعم، استعادة الدورة",
+      restoring: "جاري الاستعادة...",
+      restoreSuccess: "تمت استعادة الدورة بنجاح.",
+      statusUpdateSuccess: "تم تحديث حالة الدورة بنجاح.",
+      lifecycleErrorDefault: "فشل تحديث حالة الدورة.",
+      auditHistoryHeading: "سجل المراجعة والنشر",
+      auditTrailNotice: "يتم تسجيل جميع تغييرات الحالة والنشر بأمان في سجل التدقيق المركزي.",
+      badgeArchived: "مؤرشفة",
+      badgeDraft: "مسودة",
+      reviewedAtLabel: "تاريخ المراجعة:",
+      reviewedByLabel: "معرّف المراجع:",
     },
     en: {
       backToQueue: "Back to Review Queue",
@@ -464,6 +561,48 @@ export default function AdminCourseReviewDetailPage({
       levelAdvanced: "Advanced",
       modeFlexible: "Flexible Access",
       modeSequential: "Sequential Progression",
+      // Lifecycle Management Strings (Stage 6.4.4.4)
+      lifecycleHeading: "Publishing & Lifecycle Management",
+      lifecycleSubheading: "Manage catalog availability, publication, and archival",
+      publishBtn: "Publish Course",
+      unpublishBtn: "Unpublish Course",
+      archiveBtn: "Archive Course",
+      restoreBtn: "Restore Course",
+      publishEligibleNotice: "This course has been approved by academic reviewers and is eligible for immediate publication.",
+      publishDisabledNotice: "Publication requires academic review approval (APPROVED) first.",
+      currentStatusLabel: "Current Publication Status:",
+      statusPublishedDesc: "Course is live and accessible to enrolled students in the academy catalog.",
+      statusUnpublishedDesc: "Course is unpublished and hidden from public catalog listings.",
+      statusArchivedDesc: "Course is archived and removed from active curricula while preserving records.",
+      statusDraftDesc: "Course is in initial draft status.",
+      publishModalTitle: "Confirm Course Publication?",
+      publishModalBody: "Publishing this course will make it immediately available to enrolled students in the academy catalog. All approved curriculum and resources will become active. Do you wish to publish this course?",
+      publishModalConfirmBtn: "Yes, Publish Course",
+      publishing: "Publishing course...",
+      publishSuccess: "Course published successfully and is now active for students.",
+      unpublishModalTitle: "Confirm Unpublishing Course?",
+      unpublishModalBody: "Unpublishing this course will remove it from the public catalog and prevent new enrollments. Active learners may temporarily lose access. Are you sure you want to unpublish?",
+      unpublishModalConfirmBtn: "Yes, Unpublish Course",
+      unpublishing: "Unpublishing course...",
+      unpublishSuccess: "Course has been successfully unpublished.",
+      archiveModalTitle: "Confirm Archiving Course?",
+      archiveModalBody: "Archiving this course removes it from active curricula and catalog listings while preserving all historical data and student records safely. Do you want to archive this course?",
+      archiveModalConfirmBtn: "Yes, Archive Course",
+      archiving: "Archiving course...",
+      archiveSuccess: "Course has been successfully archived.",
+      restoreModalTitle: "Confirm Restoring Course?",
+      restoreModalBody: "Restoring this course will bring it out of the archive into an unpublished state, allowing administrators to review and republish it when appropriate. Do you wish to restore?",
+      restoreModalConfirmBtn: "Yes, Restore Course",
+      restoring: "Restoring course...",
+      restoreSuccess: "Course has been successfully restored.",
+      statusUpdateSuccess: "Course lifecycle status updated successfully.",
+      lifecycleErrorDefault: "Failed to update course status.",
+      auditHistoryHeading: "Review & Lifecycle Audit History",
+      auditTrailNotice: "All lifecycle transitions and review actions are securely recorded in the centralized audit log.",
+      badgeArchived: "Archived",
+      badgeDraft: "Draft",
+      reviewedAtLabel: "Review Date:",
+      reviewedByLabel: "Reviewer ID:",
     },
   }[locale];
 
@@ -578,6 +717,53 @@ export default function AdminCourseReviewDetailPage({
     }
   };
 
+  // Role Authorization for Course Lifecycle Transitions (Stage 6.4.4.4)
+  const userRoles = Array.isArray(user?.roles) ? user.roles : [];
+  const canManageLifecycle = userRoles.some((r: string) =>
+    ["SUPER_ADMIN", "ADMIN", "ACADEMIC_MANAGER"].includes(r.toUpperCase())
+  );
+
+  // Handle Course Lifecycle Transitions (PUBLISHED, UNPUBLISHED, ARCHIVED, DRAFT)
+  const handleUpdateStatus = async (newStatus: "PUBLISHED" | "UNPUBLISHED" | "ARCHIVED" | "DRAFT") => {
+    if (isSubmittingLifecycle || !canManageLifecycle) return;
+
+    // Strict frontend validation: Cannot publish unless review_status is APPROVED
+    if (newStatus === "PUBLISHED" && course?.review_status !== "APPROVED") {
+      setLifecycleError(t.publishDisabledNotice);
+      return;
+    }
+
+    setIsSubmittingLifecycle(true);
+    setLifecycleError(null);
+    try {
+      await apiFetch(`/api/v1/lms/admin/courses/${courseId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      setShowPublishModal(false);
+      setShowUnpublishModal(false);
+      setShowArchiveModal(false);
+      setShowRestoreModal(false);
+
+      if (newStatus === "PUBLISHED") {
+        setLifecycleSuccess(t.publishSuccess);
+      } else if (newStatus === "UNPUBLISHED") {
+        setLifecycleSuccess(t.unpublishSuccess);
+      } else if (newStatus === "ARCHIVED") {
+        setLifecycleSuccess(t.archiveSuccess);
+      } else {
+        setLifecycleSuccess(t.statusUpdateSuccess);
+      }
+
+      await fetchCourse();
+    } catch (err: any) {
+      setLifecycleError(err?.detail || err?.message || t.lifecycleErrorDefault);
+    } finally {
+      setIsSubmittingLifecycle(false);
+    }
+  };
+
   // Find translation for active language tab
   const activeTranslation = course?.translations?.find(
     (tr) => tr.language_code === activeLangTab
@@ -621,16 +807,31 @@ export default function AdminCourseReviewDetailPage({
     switch (status) {
       case "PUBLISHED":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-            {t.badgePublished}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+            <Globe className="w-3.5 h-3.5 text-emerald-700" />
+            <span>{t.badgePublished}</span>
+          </span>
+        );
+      case "ARCHIVED":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-300">
+            <Archive className="w-3.5 h-3.5 text-purple-700" />
+            <span>{t.badgeArchived}</span>
           </span>
         );
       case "DRAFT":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-300">
+            <FileText className="w-3.5 h-3.5 text-gray-500" />
+            <span>{t.badgeDraft}</span>
+          </span>
+        );
       case "UNPUBLISHED":
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
-            {t.badgeUnpublished}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+            <Lock className="w-3.5 h-3.5 text-amber-700" />
+            <span>{t.badgeUnpublished}</span>
           </span>
         );
     }
@@ -715,7 +916,7 @@ export default function AdminCourseReviewDetailPage({
             </div>
           </div>
 
-          {/* Decision Buttons (Enabled only when PENDING_REVIEW) */}
+          {/* Decision & Lifecycle Buttons */}
           <div className="flex items-center gap-3 z-10 shrink-0 flex-wrap">
             {isPendingReview ? (
               <>
@@ -744,9 +945,65 @@ export default function AdminCourseReviewDetailPage({
                   <span>{t.requestChangesBtn}</span>
                 </button>
               </>
+            ) : course?.review_status === "APPROVED" && canManageLifecycle ? (
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {course.status !== "PUBLISHED" && course.status !== "ARCHIVED" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLifecycleError(null);
+                      setShowPublishModal(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-emerald-950 text-xs sm:text-sm font-bold shadow-md transition-all hover:scale-102 cursor-pointer"
+                  >
+                    <Globe className="w-4 h-4" />
+                    <span>{t.publishBtn}</span>
+                  </button>
+                )}
+
+                {course.status === "PUBLISHED" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLifecycleError(null);
+                      setShowUnpublishModal(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs sm:text-sm font-bold shadow-md transition-all hover:scale-102 cursor-pointer"
+                  >
+                    <Lock className="w-4 h-4" />
+                    <span>{t.unpublishBtn}</span>
+                  </button>
+                )}
+
+                {course.status !== "ARCHIVED" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLifecycleError(null);
+                      setShowArchiveModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold border border-white/20 transition-all cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>{t.archiveBtn}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLifecycleError(null);
+                      setShowRestoreModal(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-blue-400 hover:bg-blue-300 text-blue-950 text-xs sm:text-sm font-bold shadow-md transition-all hover:scale-102 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{t.restoreBtn}</span>
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="bg-white/10 backdrop-blur-xs px-4 py-2 rounded-2xl border border-white/15 text-xs text-emerald-100 max-w-xs">
-                {t.decisionDisabledNotice}
+                {course?.review_status !== "APPROVED" ? t.publishDisabledNotice : t.decisionDisabledNotice}
               </div>
             )}
           </div>
@@ -758,6 +1015,22 @@ export default function AdminCourseReviewDetailPage({
         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center gap-3 shadow-xs">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
           <span>{decisionSuccess}</span>
+        </div>
+      )}
+
+      {/* Lifecycle Success Banner */}
+      {lifecycleSuccess && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center gap-3 shadow-xs">
+          <Globe className="w-5 h-5 shrink-0 text-emerald-600" />
+          <span>{lifecycleSuccess}</span>
+        </div>
+      )}
+
+      {/* Lifecycle Error Banner */}
+      {lifecycleError && (
+        <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm flex items-center gap-3 shadow-xs">
+          <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
+          <span>{lifecycleError}</span>
         </div>
       )}
 
@@ -1100,8 +1373,174 @@ export default function AdminCourseReviewDetailPage({
             </div>
           </div>
 
-          {/* Right Column (1 col): Technical Metadata & Review Checklist */}
+          {/* Right Column (1 col): Lifecycle, History, Technical Metadata & Review Checklist */}
           <div className="space-y-6 sm:space-y-8">
+            {/* 3. Course Publishing & Lifecycle Management (Stage 6.4.4.4) */}
+            <div className="bg-white rounded-3xl border border-[#DCE6D8] p-6 shadow-xs space-y-5">
+              <div className="border-b border-[#DCE6D8] pb-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm sm:text-base font-bold text-[#1C2921] flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[#0A5F42]" />
+                    <span>{t.lifecycleHeading}</span>
+                  </h3>
+                  {getStatusBadge(course.status)}
+                </div>
+                <p className="text-[11px] text-[#4A5E52] leading-relaxed">
+                  {t.lifecycleSubheading}
+                </p>
+              </div>
+
+              {/* Status explanation */}
+              <div className="p-3 rounded-2xl bg-[#F6F9F5] border border-[#DCE6D8] text-xs space-y-1">
+                <div className="flex items-center justify-between text-[#4A5E52]">
+                  <span className="font-semibold">{t.currentStatusLabel}</span>
+                  <span className="font-bold text-[#1C2921]">{course.status}</span>
+                </div>
+                <p className="text-[11px] text-gray-600 leading-normal">
+                  {course.status === "PUBLISHED"
+                    ? t.statusPublishedDesc
+                    : course.status === "ARCHIVED"
+                    ? t.statusArchivedDesc
+                    : course.status === "DRAFT"
+                    ? t.statusDraftDesc
+                    : t.statusUnpublishedDesc}
+                </p>
+              </div>
+
+              {/* Review approval pre-condition notice */}
+              {course.review_status === "APPROVED" ? (
+                <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                  <span>{t.publishEligibleNotice}</span>
+                </div>
+              ) : (
+                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                  <span>{t.publishDisabledNotice}</span>
+                </div>
+              )}
+
+              {/* Lifecycle Actions */}
+              {canManageLifecycle ? (
+                <div className="space-y-2.5 pt-1">
+                  {/* Publish Button */}
+                  {course.status !== "PUBLISHED" && course.status !== "ARCHIVED" && (
+                    <button
+                      type="button"
+                      disabled={course.review_status !== "APPROVED" || isSubmittingLifecycle}
+                      onClick={() => {
+                        setLifecycleError(null);
+                        setShowPublishModal(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A5F42] hover:bg-[#074631] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4" />
+                      <span>{t.publishBtn}</span>
+                    </button>
+                  )}
+
+                  {/* Unpublish Button */}
+                  {course.status === "PUBLISHED" && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingLifecycle}
+                      onClick={() => {
+                        setLifecycleError(null);
+                        setShowUnpublishModal(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <Lock className="w-4 h-4" />
+                      <span>{t.unpublishBtn}</span>
+                    </button>
+                  )}
+
+                  {/* Archive Button */}
+                  {course.status !== "ARCHIVED" && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingLifecycle}
+                      onClick={() => {
+                        setLifecycleError(null);
+                        setShowArchiveModal(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <Archive className="w-4 h-4" />
+                      <span>{t.archiveBtn}</span>
+                    </button>
+                  )}
+
+                  {/* Restore Button */}
+                  {course.status === "ARCHIVED" && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingLifecycle}
+                      onClick={() => {
+                        setLifecycleError(null);
+                        setShowRestoreModal(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>{t.restoreBtn}</span>
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
+
+            {/* 4. Review & Lifecycle Audit History Card (Stage 6.4.4.4) */}
+            <div className="bg-white rounded-3xl border border-[#DCE6D8] p-6 shadow-xs space-y-4">
+              <div className="border-b border-[#DCE6D8] pb-3 flex items-center justify-between">
+                <h3 className="text-sm sm:text-base font-bold text-[#1C2921] flex items-center gap-2">
+                  <History className="w-4 h-4 text-[#0A5F42]" />
+                  <span>{t.auditHistoryHeading}</span>
+                </h3>
+                {getReviewBadge(course.review_status)}
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                {course.reviewed_at && (
+                  <div className="flex items-center justify-between py-1 border-b border-gray-100">
+                    <span className="text-[#4A5E52]">{t.reviewedAtLabel}</span>
+                    <span className="font-mono text-gray-700 font-semibold">
+                      {new Date(course.reviewed_at).toLocaleDateString(locale, {
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                )}
+
+                {course.reviewed_by_id && (
+                  <div className="flex items-center justify-between py-1 border-b border-gray-100">
+                    <span className="text-[#4A5E52]">{t.reviewedByLabel}</span>
+                    <span className="font-mono text-[11px] text-gray-600 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
+                      {course.reviewed_by_id.slice(0, 8)}...
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between py-1 border-b border-gray-100">
+                  <span className="text-[#4A5E52]">{t.statusPrefix}</span>
+                  <span className="font-bold text-[#1C2921]">{course.status}</span>
+                </div>
+
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-[#4A5E52]">{t.reviewStatusPrefix}</span>
+                  <span className="font-bold text-[#1C2921]">{course.review_status}</span>
+                </div>
+
+                <p className="text-[11px] text-gray-500 pt-2 border-t border-gray-100 leading-relaxed italic">
+                  {t.auditTrailNotice}
+                </p>
+              </div>
+            </div>
+
             {/* Technical Metadata Card */}
             <div className="bg-white rounded-3xl border border-[#DCE6D8] p-6 shadow-xs space-y-4">
               <h3 className="text-sm sm:text-base font-bold text-[#1C2921] border-b border-[#DCE6D8] pb-3 flex items-center gap-2">
@@ -1573,6 +2012,286 @@ export default function AdminCourseReviewDetailPage({
                   <>
                     <Send className="w-4 h-4" />
                     <span>{t.changesModalConfirmBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Publish Course Confirmation Modal (Stage 6.4.4.4) */}
+      {showPublishModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="publish-modal-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isSubmittingLifecycle) {
+              setShowPublishModal(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-[#DCE6D8] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 space-y-5"
+            dir={isRtl ? "rtl" : "ltr"}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <Globe className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="publish-modal-title" className="text-base sm:text-lg font-bold text-[#1C2921]">
+                  {t.publishModalTitle}
+                </h3>
+                <p className="text-xs text-[#4A5E52] leading-relaxed">
+                  {t.publishModalBody}
+                </p>
+              </div>
+            </div>
+
+            {lifecycleError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span>{lifecycleError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#DCE6D8]">
+              <button
+                type="button"
+                onClick={() => setShowPublishModal(false)}
+                disabled={isSubmittingLifecycle}
+                className="px-4 py-2.5 rounded-xl border border-[#DCE6D8] bg-white text-xs font-bold text-[#4A5E52] hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {t.approveModalCancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus("PUBLISHED")}
+                disabled={isSubmittingLifecycle || course?.review_status !== "APPROVED"}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A5F42] hover:bg-[#074631] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingLifecycle ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t.publishing}</span>
+                  </>
+                ) : (
+                  <>
+                    <Globe className="w-4 h-4" />
+                    <span>{t.publishModalConfirmBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 9. Unpublish Course Confirmation Modal (Stage 6.4.4.4) */}
+      {showUnpublishModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unpublish-modal-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isSubmittingLifecycle) {
+              setShowUnpublishModal(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-[#DCE6D8] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 space-y-5"
+            dir={isRtl ? "rtl" : "ltr"}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="unpublish-modal-title" className="text-base sm:text-lg font-bold text-[#1C2921]">
+                  {t.unpublishModalTitle}
+                </h3>
+                <p className="text-xs text-[#4A5E52] leading-relaxed">
+                  {t.unpublishModalBody}
+                </p>
+              </div>
+            </div>
+
+            {lifecycleError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span>{lifecycleError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#DCE6D8]">
+              <button
+                type="button"
+                onClick={() => setShowUnpublishModal(false)}
+                disabled={isSubmittingLifecycle}
+                className="px-4 py-2.5 rounded-xl border border-[#DCE6D8] bg-white text-xs font-bold text-[#4A5E52] hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {t.approveModalCancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus("UNPUBLISHED")}
+                disabled={isSubmittingLifecycle}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingLifecycle ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t.unpublishing}</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>{t.unpublishModalConfirmBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 10. Archive Course Confirmation Modal (Stage 6.4.4.4) */}
+      {showArchiveModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="archive-modal-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isSubmittingLifecycle) {
+              setShowArchiveModal(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-[#DCE6D8] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 space-y-5"
+            dir={isRtl ? "rtl" : "ltr"}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+                <Archive className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="archive-modal-title" className="text-base sm:text-lg font-bold text-[#1C2921]">
+                  {t.archiveModalTitle}
+                </h3>
+                <p className="text-xs text-[#4A5E52] leading-relaxed">
+                  {t.archiveModalBody}
+                </p>
+              </div>
+            </div>
+
+            {lifecycleError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span>{lifecycleError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#DCE6D8]">
+              <button
+                type="button"
+                onClick={() => setShowArchiveModal(false)}
+                disabled={isSubmittingLifecycle}
+                className="px-4 py-2.5 rounded-xl border border-[#DCE6D8] bg-white text-xs font-bold text-[#4A5E52] hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {t.approveModalCancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus("ARCHIVED")}
+                disabled={isSubmittingLifecycle}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingLifecycle ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t.archiving}</span>
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-4 h-4" />
+                    <span>{t.archiveModalConfirmBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 11. Restore Course Confirmation Modal (Stage 6.4.4.4) */}
+      {showRestoreModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-modal-title"
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isSubmittingLifecycle) {
+              setShowRestoreModal(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-[#DCE6D8] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 space-y-5"
+            dir={isRtl ? "rtl" : "ltr"}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="restore-modal-title" className="text-base sm:text-lg font-bold text-[#1C2921]">
+                  {t.restoreModalTitle}
+                </h3>
+                <p className="text-xs text-[#4A5E52] leading-relaxed">
+                  {t.restoreModalBody}
+                </p>
+              </div>
+            </div>
+
+            {lifecycleError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span>{lifecycleError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#DCE6D8]">
+              <button
+                type="button"
+                onClick={() => setShowRestoreModal(false)}
+                disabled={isSubmittingLifecycle}
+                className="px-4 py-2.5 rounded-xl border border-[#DCE6D8] bg-white text-xs font-bold text-[#4A5E52] hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {t.approveModalCancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus("UNPUBLISHED")}
+                disabled={isSubmittingLifecycle}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingLifecycle ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t.restoring}</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{t.restoreModalConfirmBtn}</span>
                   </>
                 )}
               </button>
