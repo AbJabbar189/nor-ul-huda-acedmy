@@ -7,7 +7,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare } from "lucide-react";
+import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare, GraduationCap } from "lucide-react";
 
 function AdminNavLinks({
   locale,
@@ -26,6 +26,7 @@ function AdminNavLinks({
   const isReviewsActive =
     pathname === `/${locale}/portal/admin` ||
     pathname.startsWith(`/${locale}/portal/admin/reviews`);
+  const isStaffActive = pathname.startsWith(`/${locale}/portal/admin/staff`);
   const isPaymentsActive = pathname.startsWith(`/${locale}/portal/admin/payments`);
   const isAccountsActive = pathname.startsWith(`/${locale}/portal/admin/payment-accounts`);
   const isInquiriesActive = pathname.startsWith(`/${locale}/portal/admin/inquiries`);
@@ -33,17 +34,31 @@ function AdminNavLinks({
   return (
     <div className="flex items-center gap-1 sm:gap-2">
       {canReviewCourses && (
-        <Link
-          href={`/${locale}/portal/admin`}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            isReviewsActive
-              ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-              : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-          }`}
-        >
-          <ClipboardCheck className="w-3.5 h-3.5" />
-          <span>{navLabels.reviewQueue}</span>
-        </Link>
+        <>
+          <Link
+            href={`/${locale}/portal/admin`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isReviewsActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>{navLabels.reviewQueue}</span>
+          </Link>
+
+          <Link
+            href={`/${locale}/portal/admin/staff`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isStaffActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>{navLabels.staff}</span>
+          </Link>
+        </>
       )}
 
       {canManageInquiries && (
@@ -114,6 +129,7 @@ export default function AdminPortalLayout({
     ur: {
       portalTitle: "ایڈمن پورٹل",
       reviewQueue: "جائزہ قطار",
+      staff: "اساتذہ و عملہ",
       inquiries: "استفسارات و داخلہ",
       payments: "ادائیگیاں",
       paymentAccounts: "ادائیگی کھاتے",
@@ -128,6 +144,7 @@ export default function AdminPortalLayout({
     ar: {
       portalTitle: "بوابة الإدارة",
       reviewQueue: "قائمة المراجعة",
+      staff: "المعلمون والموظفون",
       inquiries: "الاستفسارات والقبول",
       payments: "المدفوعات",
       paymentAccounts: "حسابات الدفع",
@@ -142,6 +159,7 @@ export default function AdminPortalLayout({
     en: {
       portalTitle: "Admin Portal",
       reviewQueue: "Review Queue",
+      staff: "Faculty & Staff",
       inquiries: "Inquiries & Leads",
       payments: "Payments",
       paymentAccounts: "Payment Accounts",

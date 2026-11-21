@@ -98,6 +98,40 @@ async def create_staff_user(
 
 
 @router.get(
+    "/staff",
+    summary="List Staff and Teacher Accounts (Admin Only)",
+)
+async def list_staff_users(
+    current_admin: User = Depends(require_role(RoleEnum.ADMIN, RoleEnum.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    List all staff and teacher accounts with their roles.
+    """
+    query = (
+        select(User)
+        .join(UserRole)
+        .join(Role)
+        .where(Role.name.in_(["TEACHER", "ADMIN", "SUPER_ADMIN", "ACADEMIC_MANAGER", "FINANCE_MANAGER"]))
+        .distinct()
+        .order_by(User.created_at.desc())
+    )
+    res = await db.execute(query)
+    users = res.scalars().all()
+    return [
+        {
+            "id": u.id,
+            "email": u.email,
+            "full_name": u.full_name,
+            "is_active": u.is_active,
+            "roles": [ur.role.name for ur in u.user_roles if ur.role],
+            "created_at": u.created_at.isoformat() if u.created_at else None,
+        }
+        for u in users
+    ]
+
+
+@router.get(
     "/audit-logs",
     summary="View Security & Administrative Audit Logs",
 )
