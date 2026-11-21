@@ -59,11 +59,11 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#DCE6D8] bg-[#F7FAF5]/95 backdrop-blur-md transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+        <div className="flex items-center justify-between min-h-[5.25rem] py-2">
           {/* Logo & Academy Brand */}
           <Link
             href={`/${locale}`}
-            className="flex items-center gap-3 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-1"
+            className="flex items-center gap-3.5 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-1"
           >
             <div className="relative w-12 h-12 rounded-full overflow-hidden border border-[#DCE6D8] bg-white shadow-xs shrink-0 flex items-center justify-center p-0.5">
               <Image
@@ -75,11 +75,11 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                 priority
               />
             </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-lg leading-tight text-[#0A5F42]">
+            <div className="flex flex-col justify-center brand-text-container">
+              <span className="font-bold text-lg sm:text-xl text-[#0A5F42] brand-name leading-[1.8]">
                 {dict.site.academyName}
               </span>
-              <span className="text-xs text-[#4A5E52] hidden sm:inline-block">
+              <span className="text-xs text-[#4A5E52] hidden sm:block brand-tagline leading-[1.8]">
                 {dict.site.tagline}
               </span>
             </div>

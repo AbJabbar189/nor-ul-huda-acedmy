@@ -27,11 +27,13 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
                   className="object-contain w-full h-full"
                 />
               </div>
-              <div>
-                <h3 className="font-bold text-lg text-[#0A5F42]">
+              <div className="flex flex-col justify-center brand-text-container">
+                <span className="font-bold text-lg text-[#0A5F42] brand-name leading-[1.8]">
                   {dict.site.academyName}
-                </h3>
-                <p className="text-xs text-[#4A5E52]">{dict.site.academyNameArabic}</p>
+                </span>
+                <span className="text-xs text-[#4A5E52] brand-tagline leading-[1.8]">
+                  {dict.site.academyNameArabic}
+                </span>
               </div>
             </Link>
             <p className="text-sm text-[#4A5E52] leading-relaxed">
