@@ -44,6 +44,16 @@ class PermissionEnum(str, Enum):
     PAYMENTS_VERIFY = "payments:verify"
     FINANCE_CONFIG_MANAGE = "finance_config:manage"
 
+    # Examination & Assessment Permissions
+    EXAMS_READ = "exams:read"
+    EXAMS_CREATE = "exams:create"
+    EXAMS_UPDATE = "exams:update"
+    EXAMS_DELETE = "exams:delete"
+    EXAMS_PUBLISH = "exams:publish"
+    EXAMS_ATTEMPT = "exams:attempt"
+    EXAMS_GRADE = "exams:grade"
+    QUESTION_BANK_MANAGE = "question_bank:manage"
+
     # Marketing & Content
     BLOG_MANAGE = "blog:manage"
     LEADS_READ = "leads:read"
@@ -78,6 +88,13 @@ ROLE_PERMISSIONS_MAP: Dict[RoleEnum, Set[PermissionEnum]] = {
         PermissionEnum.PAYMENTS_READ,
         PermissionEnum.PAYMENTS_VERIFY,
         PermissionEnum.FINANCE_CONFIG_MANAGE,
+        PermissionEnum.EXAMS_READ,
+        PermissionEnum.EXAMS_CREATE,
+        PermissionEnum.EXAMS_UPDATE,
+        PermissionEnum.EXAMS_DELETE,
+        PermissionEnum.EXAMS_PUBLISH,
+        PermissionEnum.EXAMS_GRADE,
+        PermissionEnum.QUESTION_BANK_MANAGE,
         PermissionEnum.BLOG_MANAGE,
         PermissionEnum.LEADS_READ,
         PermissionEnum.AUDIT_READ,
@@ -96,6 +113,13 @@ ROLE_PERMISSIONS_MAP: Dict[RoleEnum, Set[PermissionEnum]] = {
         PermissionEnum.LESSONS_READ,
         PermissionEnum.LESSONS_MANAGE,
         PermissionEnum.ENROLLMENT_READ,
+        PermissionEnum.EXAMS_READ,
+        PermissionEnum.EXAMS_CREATE,
+        PermissionEnum.EXAMS_UPDATE,
+        PermissionEnum.EXAMS_DELETE,
+        PermissionEnum.EXAMS_PUBLISH,
+        PermissionEnum.EXAMS_GRADE,
+        PermissionEnum.QUESTION_BANK_MANAGE,
     },
     RoleEnum.TEACHER: {
         PermissionEnum.COURSES_READ,
@@ -104,12 +128,19 @@ ROLE_PERMISSIONS_MAP: Dict[RoleEnum, Set[PermissionEnum]] = {
         PermissionEnum.LESSONS_READ,
         PermissionEnum.LESSONS_MANAGE,
         PermissionEnum.STUDENTS_READ,
+        PermissionEnum.EXAMS_READ,
+        PermissionEnum.EXAMS_CREATE,
+        PermissionEnum.EXAMS_UPDATE,
+        PermissionEnum.EXAMS_GRADE,
+        PermissionEnum.QUESTION_BANK_MANAGE,
     },
     RoleEnum.STUDENT: {
         PermissionEnum.COURSES_READ,
         PermissionEnum.LESSONS_READ,
         PermissionEnum.ENROLLMENT_CREATE,
         PermissionEnum.PAYMENTS_SUBMIT,
+        PermissionEnum.EXAMS_READ,
+        PermissionEnum.EXAMS_ATTEMPT,
     },
     RoleEnum.CONTENT_MANAGER: {
         PermissionEnum.COURSES_READ,

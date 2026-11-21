@@ -25,6 +25,19 @@ from app.models.enrollment import Enrollment
 from app.models.payment import Payment, PaymentAccountConfig
 from app.models.inquiry import Inquiry
 from app.models.audit import AuditLog
+from app.models.examination import (
+    QuestionBank,
+    Question,
+    QuestionOption,
+    Exam,
+    ExamQuestion,
+    ExamAttempt,
+    StudentAnswer,
+    QuestionType,
+    QuestionDifficulty,
+    ExamStatus,
+    AttemptStatus,
+)
 
 __all__ = [
     "Base",
@@ -49,4 +62,15 @@ __all__ = [
     "PaymentAccountConfig",
     "Inquiry",
     "AuditLog",
+    "QuestionBank",
+    "Question",
+    "QuestionOption",
+    "Exam",
+    "ExamQuestion",
+    "ExamAttempt",
+    "StudentAnswer",
+    "QuestionType",
+    "QuestionDifficulty",
+    "ExamStatus",
+    "AttemptStatus",
 ]

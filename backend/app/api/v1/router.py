@@ -7,6 +7,7 @@ from app.api.v1.endpoints import (
     inquiries,
     lms_admin,
     lms_courses,
+    lms_exams,
     lms_payments,
     lms_student,
     students,
@@ -23,5 +24,7 @@ api_router.include_router(lms_courses.router, tags=["LMS Public Courses"])
 api_router.include_router(lms_admin.router, tags=["LMS Administration"])
 api_router.include_router(lms_student.router, tags=["LMS Student"])
 api_router.include_router(lms_payments.router, tags=["LMS Enrollments & Payments"])
+api_router.include_router(lms_exams.router, tags=["LMS Examinations & Assessments"])
+
 
 
