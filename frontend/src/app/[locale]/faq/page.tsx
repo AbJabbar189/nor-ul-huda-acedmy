@@ -73,14 +73,16 @@ export default async function FaqPage({
         />
 
         {/* Hero Section */}
-        <div className="mt-4 mb-8 text-center">
-          <Badge variant="olive" size="md" className="mb-4">
-            {t.badge}
-          </Badge>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] tracking-tight mb-4">
+        <div className="mt-6 mb-12 text-center max-w-3xl mx-auto space-y-4">
+          <div className="flex justify-center pb-2">
+            <Badge variant="olive" size="md">
+              {t.badge}
+            </Badge>
+          </div>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-[2.2] py-2">
             {t.title}
           </h1>
-          <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed max-w-2xl mx-auto">
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.0] pt-2 max-w-2xl mx-auto">
             {t.subtitle}
           </p>
         </div>

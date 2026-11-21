@@ -40,34 +40,56 @@ body {
   padding: 0;
 }
 
-/* Optimal line-height and spacing adjustments for Urdu Nastaliq typography to prevent collisions */
+/* Optimal line-height, word-spacing, and clearance for Urdu Nastaliq typography */
+.font-urdu,
+[dir="rtl"].font-urdu,
 [dir="rtl"] .font-urdu {
-  line-height: 2.2;
+  font-family: var(--font-urdu), "Noto Nastaliq Urdu", "Gulzar", serif;
+  line-height: 2.4 !important;
+  word-spacing: 0.12em;
 }
 
+.font-urdu *,
+[dir="rtl"].font-urdu *,
 [dir="rtl"] .font-urdu * {
-  /* Nastaliq cursive script requires normal letter-spacing to prevent horizontal glyph overlap */
-  letter-spacing: normal !important;
+  /* Nastaliq cursive script requires zero/normal letter-spacing so ligatures don't break or crush */
+  letter-spacing: 0 !important;
 }
 
+.font-urdu h1,
+.font-urdu h2,
+.font-urdu h3,
+.font-urdu h4,
+.font-urdu h5,
+.font-urdu h6,
+[dir="rtl"].font-urdu h1,
+[dir="rtl"].font-urdu h2,
+[dir="rtl"].font-urdu h3,
+[dir="rtl"].font-urdu h4,
 [dir="rtl"] .font-urdu h1,
 [dir="rtl"] .font-urdu h2,
 [dir="rtl"] .font-urdu h3,
-[dir="rtl"] .font-urdu h4,
-[dir="rtl"] .font-urdu h5,
-[dir="rtl"] .font-urdu h6 {
-  line-height: 2.1 !important;
-  padding-top: 0.4rem;
-  padding-bottom: 0.4rem;
+[dir="rtl"] .font-urdu h4 {
+  line-height: 2.6 !important;
+  letter-spacing: 0 !important;
+  margin-top: 1rem !important;
+  margin-bottom: 1rem !important;
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
 }
 
+.font-urdu p,
+[dir="rtl"].font-urdu p,
 [dir="rtl"] .font-urdu p {
-  line-height: 2.0 !important;
+  line-height: 2.3 !important;
+  word-spacing: 0.1em;
 }
 
-[dir="rtl"] .font-urdu .tracking-tight,
-[dir="rtl"] .font-urdu .tracking-tighter {
-  letter-spacing: normal !important;
+.font-urdu .tracking-tight,
+.font-urdu .tracking-tighter,
+[dir="rtl"] .tracking-tight,
+[dir="rtl"] .tracking-tighter {
+  letter-spacing: 0 !important;
 }
 
 [dir="rtl"] .font-arabic {

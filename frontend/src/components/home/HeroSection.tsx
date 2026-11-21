@@ -26,18 +26,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          {/* Main Hero Copy */}
           <div className="lg:col-span-7 space-y-6 text-start">
-            <Badge variant="brand" size="md">
-              <span className="w-2 h-2 rounded-full bg-[#008102] me-2 animate-pulse" />
-              {dict.hero.badge}
-            </Badge>
+            <div>
+              <Badge variant="brand" size="md">
+                <span className="w-2 h-2 rounded-full bg-[#008102] me-2 animate-pulse" />
+                {dict.hero.badge}
+              </Badge>
+            </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0A5F42] tracking-tight leading-tight">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0A5F42] leading-[2.1] py-2">
               {dict.hero.heading}
             </h1>
 
-            <p className="text-base sm:text-lg text-[#1C2921]/80 max-w-2xl leading-relaxed">
+            <p className="text-base sm:text-lg text-[#1C2921]/80 max-w-2xl leading-[2.0] pt-1">
               {dict.hero.subheading}
             </p>
 

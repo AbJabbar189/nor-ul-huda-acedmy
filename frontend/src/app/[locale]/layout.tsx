@@ -89,10 +89,10 @@ export default async function LocaleLayout({
 
   const fontClass =
     currentLocale === "ur"
-      ? "font-urdu"
+      ? "font-urdu leading-[2.2]"
       : currentLocale === "ar"
-      ? "font-arabic"
-      : "font-english";
+      ? "font-arabic leading-[1.85]"
+      : "font-english leading-[1.6]";
 
   return (
     <AuthProvider>
