@@ -83,7 +83,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
 
           {/* Hero Emblem Presentation Card */}
           <div className="lg:col-span-5 flex justify-center">
-            <div className="relative w-full max-w-md p-6 rounded-2xl bg-[#EAF2E7]/60 border border-[#DCE6D8] shadow-sm backdrop-blur-xs text-center space-y-4">
+            <div className="card-zoom relative w-full max-w-md p-6 rounded-2xl bg-[#EAF2E7]/60 border border-[#DCE6D8] shadow-sm backdrop-blur-xs text-center space-y-4">
               <div className="relative w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-full bg-white p-4 shadow-sm border border-[#DCE6D8] flex items-center justify-center">
                 <Image
                   src="/brand/logo.jpg"

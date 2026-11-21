@@ -43,7 +43,7 @@ export default async function AboutPage({
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
   return (
-    <div className="py-8 sm:py-12 bg-[#F7FAF5]">
+    <div className="pt-8 pb-14 sm:pt-12 sm:pb-20 bg-[#F7FAF5]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumbs */}
         <Breadcrumbs
@@ -53,22 +53,22 @@ export default async function AboutPage({
         />
 
         {/* Hero Section */}
-        <div className="mt-6 mb-14 text-center max-w-3xl mx-auto space-y-4">
+        <div className="mt-8 mb-14 text-center max-w-3xl mx-auto space-y-4">
           <div className="flex justify-center pb-2">
             <Badge variant="olive" size="md">
               {t.badge}
             </Badge>
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-[2.2] py-2">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-[2.3] py-2">
             {t.title}
           </h1>
-          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.0] pt-2">
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.2] pt-2 max-w-2xl mx-auto">
             {t.subtitle}
           </p>
         </div>
 
         {/* Brand Calligraphy & Emblem Banner */}
-        <div className="rounded-2xl border border-[#DCE6D8] bg-white p-8 sm:p-12 mb-12 shadow-xs flex flex-col md:flex-row items-center gap-8 text-center md:text-start">
+        <div className="card-zoom rounded-2xl border border-[#DCE6D8] bg-white p-8 sm:p-12 mb-12 shadow-xs flex flex-col md:flex-row items-center gap-8 text-center md:text-start">
           <div className="relative w-32 h-32 sm:w-40 sm:h-40 rounded-full overflow-hidden border-2 border-[#DCE6D8] bg-[#F7FAF5] p-2 shrink-0 shadow-sm flex items-center justify-center">
             <Image
               src="/brand/logo.jpg"
@@ -95,7 +95,7 @@ export default async function AboutPage({
         {/* Vision & Mission Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-14">
           {/* Vision */}
-          <div className="rounded-2xl border border-[#DCE6D8] bg-white p-8 shadow-xs">
+          <div className="card-zoom rounded-2xl border border-[#DCE6D8] bg-white p-8 shadow-xs">
             <div className="w-12 h-12 rounded-xl bg-[#EAF2E7] text-[#0A5F42] flex items-center justify-center mb-5">
               <Compass className="w-6 h-6" />
             </div>
@@ -108,7 +108,7 @@ export default async function AboutPage({
           </div>
 
           {/* Mission */}
-          <div className="rounded-2xl border border-[#DCE6D8] bg-white p-8 shadow-xs">
+          <div className="card-zoom rounded-2xl border border-[#DCE6D8] bg-white p-8 shadow-xs">
             <div className="w-12 h-12 rounded-xl bg-[#EAF2E7] text-[#0A5F42] flex items-center justify-center mb-5">
               <Target className="w-6 h-6" />
             </div>
@@ -137,7 +137,7 @@ export default async function AboutPage({
             {t.pillars.map((pillar, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-[#DCE6D8] bg-white p-6 shadow-xs flex flex-col justify-between"
+                className="card-zoom rounded-xl border border-[#DCE6D8] bg-white p-6 shadow-xs flex flex-col justify-between"
               >
                 <div>
                   <div className="inline-block px-2 py-0.5 rounded-sm bg-[#EAF2E7] text-[10px] font-semibold text-[#0A5F42] mb-3">
@@ -156,7 +156,7 @@ export default async function AboutPage({
         </div>
 
         {/* Governance & Accountability */}
-        <div className="rounded-2xl border border-[#DCE6D8] bg-white p-8 sm:p-10 mb-14 shadow-xs">
+        <div className="card-zoom rounded-2xl border border-[#DCE6D8] bg-white p-8 sm:p-10 mb-14 shadow-xs">
           <div className="flex items-center gap-3 mb-4">
             <Shield className="w-6 h-6 text-[#0A5F42]" />
             <h3 className="text-xl font-bold text-[#0A5F42]">

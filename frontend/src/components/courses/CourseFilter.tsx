@@ -387,7 +387,7 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
               <div
                 key={course.id}
                 data-testid={`course-card-${course.slug}`}
-                className="flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 shadow-xs hover:shadow-md hover:border-[#0A5F42]/40 transition-all duration-300 relative overflow-hidden group"
+                className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 shadow-xs relative overflow-hidden group"
               >
                 {/* Top Bar with Category, Level & Free Preview Badges */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

@@ -98,7 +98,7 @@ export default async function TeachersPage({
             {t.criteriaList.map((item, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-[#DCE6D8] bg-white p-6 shadow-xs flex items-start gap-4"
+                className="card-zoom rounded-xl border border-[#DCE6D8] bg-white p-6 shadow-xs flex items-start gap-4"
               >
                 <div className="w-8 h-8 rounded-lg bg-[#EAF2E7] text-[#0A5F42] flex items-center justify-center shrink-0 mt-0.5">
                   <CheckCircle2 className="w-4 h-4 text-[#008102]" />

@@ -66,7 +66,7 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict, locale }) 
           {dict.coursesSection.courses.map((course) => (
             <div
               key={course.id}
-              className="flex flex-col justify-between rounded-2xl border border-[#DCE6D8] bg-[#F7FAF5] p-6 hover:shadow-md transition-shadow duration-200 group relative"
+              className="card-zoom flex flex-col justify-between rounded-2xl border border-[#DCE6D8] bg-[#F7FAF5] p-6 group relative"
             >
               <div className="space-y-4">
                 {/* Badges Bar */}
