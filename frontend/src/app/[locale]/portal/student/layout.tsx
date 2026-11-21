@@ -7,7 +7,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { BookOpen, LogOut, Home, Receipt } from "lucide-react";
+import { BookOpen, LogOut, Home, Receipt, ClipboardCheck } from "lucide-react";
 
 function StudentNavLinks({
   locale,
@@ -17,12 +17,14 @@ function StudentNavLinks({
   navLabels: {
     myCourses: string;
     enrollments: string;
+    exams: string;
     home: string;
   };
 }) {
   const pathname = usePathname();
   const isCoursesActive = pathname === `/${locale}/portal/student`;
   const isEnrollmentsActive = pathname.startsWith(`/${locale}/portal/student/enrollments`);
+  const isExamsActive = pathname.startsWith(`/${locale}/portal/student/exams`);
 
   return (
     <div className="flex items-center gap-1 sm:gap-2">
@@ -48,6 +50,18 @@ function StudentNavLinks({
       >
         <Receipt className="w-3.5 h-3.5" />
         <span>{navLabels.enrollments}</span>
+      </Link>
+
+      <Link
+        href={`/${locale}/portal/student/exams`}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+          isExamsActive
+            ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+            : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+        }`}
+      >
+        <ClipboardCheck className="w-3.5 h-3.5" />
+        <span>{navLabels.exams}</span>
       </Link>
 
       <Link
@@ -85,6 +99,7 @@ export default function StudentPortalLayout({
       portalTitle: "طلبہ پورٹل",
       myCourses: "میرے کورسز",
       enrollments: "داخلہ و فیس",
+      exams: "امتحانات",
       home: "مرکزی صفحہ",
       logout: "لاگ آؤٹ",
       roleStudent: "طالب علم",
@@ -93,6 +108,7 @@ export default function StudentPortalLayout({
       portalTitle: "بوابة الطالب",
       myCourses: "دوراتي التعليمية",
       enrollments: "التسجيل والمدفوعات",
+      exams: "الامتحانات",
       home: "الرئيسية",
       logout: "تسجيل الخروج",
       roleStudent: "طالب",
@@ -101,6 +117,7 @@ export default function StudentPortalLayout({
       portalTitle: "Student Portal",
       myCourses: "My Courses",
       enrollments: "Enrollments & Payments",
+      exams: "Examinations",
       home: "Main Site",
       logout: "Sign Out",
       roleStudent: "Student",
