@@ -1,0 +1,32 @@
+# ==============================================================================
+# Noorul Huda Academy LMS — Docker Compose (Standard / Evaluation)
+# ==============================================================================
+# For production deployments, use: docker compose -f docker-compose.prod.yml up -d
+# ==============================================================================
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: noorulhuda_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/storage:/app/storage
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: noorulhuda_web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./frontend/.env
+    depends_on:
+      - backend

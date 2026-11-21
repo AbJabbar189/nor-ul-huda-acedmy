@@ -7,15 +7,21 @@ from sqlalchemy.ext.asyncio import (
 from app.config import settings
 
 # Engine setup
-connect_args = {}
+engine_kwargs = {
+    "echo": settings.DEBUG,
+    "future": True,
+}
 if "sqlite" in settings.DATABASE_URL:
-    connect_args["check_same_thread"] = False
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 1800
+    engine_kwargs["pool_size"] = 10
+    engine_kwargs["max_overflow"] = 20
 
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=settings.DEBUG,
-    future=True,
-    connect_args=connect_args,
+    **engine_kwargs,
 )
 
 async_session_factory = async_sessionmaker(

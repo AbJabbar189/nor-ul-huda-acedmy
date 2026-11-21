@@ -1,0 +1,103 @@
+# ==============================================================================
+# Noorul Huda Academy LMS — Production Docker Compose Orchestration
+# ==============================================================================
+# Usage:
+#   1. Copy `backend/.env.production.example` to `backend/.env`
+#   2. Copy `frontend/.env.production.example` to `frontend/.env`
+#   3. Run: docker compose -f docker-compose.prod.yml up -d --build
+# ==============================================================================
+
+services:
+  # Database Service — PostgreSQL 16
+  postgres:
+    image: postgres:16-alpine
+    container_name: noorulhuda_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-noorulhuda_prod}
+      POSTGRES_USER: ${POSTGRES_USER:-noorulhuda_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGEME_SECURE_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - noorulhuda_network
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  # Backend API Service — FastAPI / Python 3.12
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: noorulhuda_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./backend/.env
+    environment:
+      - APP_ENV=production
+      - DEBUG=false
+      - RUN_MIGRATIONS=true
+    volumes:
+      - storage_data:/app/storage
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - noorulhuda_network
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  # Frontend Web Service — Next.js 16 App Router
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: noorulhuda_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    env_file:
+      - ./frontend/.env
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s
+    networks:
+      - noorulhuda_network
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+networks:
+  noorulhuda_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  storage_data:
+    driver: local
