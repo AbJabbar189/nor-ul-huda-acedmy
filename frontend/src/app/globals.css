@@ -40,15 +40,34 @@ body {
   padding: 0;
 }
 
-/* Optimal line-height adjustments for Urdu Nastaliq typography to prevent diacritic clipping */
+/* Optimal line-height and spacing adjustments for Urdu Nastaliq typography to prevent collisions */
 [dir="rtl"] .font-urdu {
   line-height: 2.2;
 }
 
-[dir="rtl"] h1.font-urdu,
-[dir="rtl"] h2.font-urdu,
-[dir="rtl"] h3.font-urdu {
-  line-height: 1.85;
+[dir="rtl"] .font-urdu * {
+  /* Nastaliq cursive script requires normal letter-spacing to prevent horizontal glyph overlap */
+  letter-spacing: normal !important;
+}
+
+[dir="rtl"] .font-urdu h1,
+[dir="rtl"] .font-urdu h2,
+[dir="rtl"] .font-urdu h3,
+[dir="rtl"] .font-urdu h4,
+[dir="rtl"] .font-urdu h5,
+[dir="rtl"] .font-urdu h6 {
+  line-height: 2.1 !important;
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+[dir="rtl"] .font-urdu p {
+  line-height: 2.0 !important;
+}
+
+[dir="rtl"] .font-urdu .tracking-tight,
+[dir="rtl"] .font-urdu .tracking-tighter {
+  letter-spacing: normal !important;
 }
 
 [dir="rtl"] .font-arabic {
