@@ -335,7 +335,9 @@ test('9. Payment rejection state preserves rejection note', () => {
 });
 
 test('10. Trilingual completeness in translations.ts for enrollment dictionary', () => {
-  const translationsPath = path.resolve('src/content/translations.ts');
+  const translationsPath = fs.existsSync('src/content/translations.ts')
+    ? path.resolve('src/content/translations.ts')
+    : path.resolve('frontend/src/content/translations.ts');
   const translationsContent = fs.readFileSync(translationsPath, 'utf8');
 
   // Verify 'enrollment:' dictionary exists for ur, ar, and en

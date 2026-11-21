@@ -1,13 +1,65 @@
 "use client";
 
-import React, { use } from "react";
+import React, { use, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { BookOpen, LogOut, Home, User as UserIcon } from "lucide-react";
+import { BookOpen, LogOut, Home, Receipt } from "lucide-react";
+
+function StudentNavLinks({
+  locale,
+  navLabels,
+}: {
+  locale: Locale;
+  navLabels: {
+    myCourses: string;
+    enrollments: string;
+    home: string;
+  };
+}) {
+  const pathname = usePathname();
+  const isCoursesActive = pathname === `/${locale}/portal/student`;
+  const isEnrollmentsActive = pathname.startsWith(`/${locale}/portal/student/enrollments`);
+
+  return (
+    <div className="flex items-center gap-1 sm:gap-2">
+      <Link
+        href={`/${locale}/portal/student`}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+          isCoursesActive
+            ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+            : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+        }`}
+      >
+        <BookOpen className="w-3.5 h-3.5" />
+        <span>{navLabels.myCourses}</span>
+      </Link>
+
+      <Link
+        href={`/${locale}/portal/student/enrollments`}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+          isEnrollmentsActive
+            ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+            : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+        }`}
+      >
+        <Receipt className="w-3.5 h-3.5" />
+        <span>{navLabels.enrollments}</span>
+      </Link>
+
+      <Link
+        href={`/${locale}`}
+        className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
+      >
+        <Home className="w-3.5 h-3.5" />
+        <span>{navLabels.home}</span>
+      </Link>
+    </div>
+  );
+}
 
 export default function StudentPortalLayout({
   children,
@@ -32,6 +84,7 @@ export default function StudentPortalLayout({
     ur: {
       portalTitle: "طلبہ پورٹل",
       myCourses: "میرے کورسز",
+      enrollments: "داخلہ و فیس",
       home: "مرکزی صفحہ",
       logout: "لاگ آؤٹ",
       roleStudent: "طالب علم",
@@ -39,6 +92,7 @@ export default function StudentPortalLayout({
     ar: {
       portalTitle: "بوابة الطالب",
       myCourses: "دوراتي التعليمية",
+      enrollments: "التسجيل والمدفوعات",
       home: "الرئيسية",
       logout: "تسجيل الخروج",
       roleStudent: "طالب",
@@ -46,6 +100,7 @@ export default function StudentPortalLayout({
     en: {
       portalTitle: "Student Portal",
       myCourses: "My Courses",
+      enrollments: "Enrollments & Payments",
       home: "Main Site",
       logout: "Sign Out",
       roleStudent: "Student",
@@ -81,20 +136,9 @@ export default function StudentPortalLayout({
             </div>
 
             <nav className="flex items-center gap-2 sm:gap-4">
-              <Link
-                href={`/${locale}/portal/student`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] bg-[#EAF2E7] hover:bg-[#DCE6D8] transition-colors"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>{navLabels.myCourses}</span>
-              </Link>
-              <Link
-                href={`/${locale}`}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
-              >
-                <Home className="w-3.5 h-3.5" />
-                <span>{navLabels.home}</span>
-              </Link>
+              <Suspense fallback={<div className="h-8 w-32" />}>
+                <StudentNavLinks locale={locale} navLabels={navLabels} />
+              </Suspense>
 
               <div className="h-5 w-px bg-[#DCE6D8] mx-1" />
 

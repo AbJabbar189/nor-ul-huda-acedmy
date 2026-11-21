@@ -8,6 +8,7 @@ import {
   LmsCourseDetailPublic,
   PaymentAccountConfigPublic,
   StudentEnrollmentData,
+  StudentEnrollmentCourseInfo,
   PaymentSubmissionResult,
   EnrollmentDictionary,
 } from "../../lib/types";
@@ -38,7 +39,7 @@ import {
 interface PaymentCheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
-  course: LmsCourseDetailPublic;
+  course: LmsCourseDetailPublic | StudentEnrollmentCourseInfo | any;
   locale: Locale;
   dict: Dictionary;
   existingEnrollment?: StudentEnrollmentData | null;
@@ -900,3 +901,5 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
     </div>
   );
 };
+
+export default PaymentCheckoutModal;

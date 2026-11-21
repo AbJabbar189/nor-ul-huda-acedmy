@@ -417,6 +417,7 @@ export interface Dictionary {
   };
   enrollment?: EnrollmentDictionary;
   adminPayments?: AdminPaymentsDictionary;
+  studentEnrollments?: StudentEnrollmentsDictionary;
 }
 
 export interface EnrollmentDictionary {
@@ -698,5 +699,83 @@ export interface PaymentVerifyPayload {
 export interface PaymentRejectPayload {
   admin_notes: string;
 }
+
+export interface StudentEnrollmentsDictionary {
+  pageTitle: string;
+  pageSubtitle: string;
+
+  // Stats
+  statTotalEnrollments: string;
+  statActive: string;
+  statPendingPayment: string;
+  statUnderReview: string;
+  statRejected: string;
+  statCompleted: string;
+
+  // Filters
+  filterAll: string;
+  filterActive: string;
+  filterPendingPayment: string;
+  filterUnderReview: string;
+  filterRejected: string;
+  filterCompleted: string;
+  filterSearchPlaceholder: string;
+  filterReset: string;
+
+  // Statuses
+  statusActive: string;
+  statusPendingPayment: string;
+  statusUnderReview: string;
+  statusRejected: string;
+  statusSuspended: string;
+  statusCompleted: string;
+  statusExpired: string;
+
+  // Explanations
+  pendingPaymentDesc: string;
+  underReviewDesc: string;
+  rejectedNotice: string;
+  rejectedActionHint: string;
+  suspendedDesc: string;
+  expiredDesc: string;
+
+  // Actions
+  continuePaymentBtn: string;
+  resubmitProofBtn: string;
+  continueLearningBtn: string;
+  viewReceiptBtn: string;
+  browseCatalogBtn: string;
+  refreshBtn: string;
+
+  // Timeline
+  timelineStepEnrollment: string;
+  timelineStepPayment: string;
+  timelineStepVerification: string;
+  timelineStepClassroom: string;
+  timelineVerified: string;
+  timelineRejected: string;
+
+  // Receipt Modal
+  receiptModalTitle: string;
+  receiptLoading: string;
+  receiptError: string;
+  receiptDownload: string;
+  receiptOpenTab: string;
+  close: string;
+
+  // Empty states
+  emptyNoEnrollmentsTitle: string;
+  emptyNoEnrollmentsDesc: string;
+  emptyFilteredTitle: string;
+  emptyFilteredDesc: string;
+
+  // Card details
+  courseLevel: string;
+  enrolledOn: string;
+  tuitionFee: string;
+  latestTrxRef: string;
+  reviewerNotes: string;
+}
+
 
 

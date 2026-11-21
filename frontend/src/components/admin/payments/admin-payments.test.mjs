@@ -363,7 +363,9 @@ test('9. Role-Based Route Authorization Matrix', () => {
 });
 
 test('10. Trilingual Localization Completeness in translations.ts', () => {
-  const translationsPath = path.resolve('src/content/translations.ts');
+  const translationsPath = fs.existsSync('src/content/translations.ts')
+    ? path.resolve('src/content/translations.ts')
+    : path.resolve('frontend/src/content/translations.ts');
   const translationsContent = fs.readFileSync(translationsPath, 'utf8');
 
   // Check 'adminPayments:' exists in translations

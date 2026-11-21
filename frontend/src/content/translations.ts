@@ -774,6 +774,82 @@ export const dictionaries: Record<Locale, Dictionary> = {
       cancelBtn: "منسوخ کریں",
       closeBtn: "بند کریں",
     },
+    studentEnrollments: {
+      pageTitle: "داخلہ و فیس کی تفصیلات",
+      pageSubtitle: "اپنے کورسز کے داخلے کی کیفیت، فیس کی رسیدوں کی تصدیق اور پیش رفت دیکھیں",
+
+      // Stats
+      statTotalEnrollments: "کل داخلے",
+      statActive: "فعال کورسز",
+      statPendingPayment: "ادائیگی مطلوب",
+      statUnderReview: "زیرِ جائزہ",
+      statRejected: "مسترد شدہ",
+      statCompleted: "مکمل شدہ",
+
+      // Filters
+      filterAll: "تمام",
+      filterActive: "فعال",
+      filterPendingPayment: "ادائیگی مطلوب",
+      filterUnderReview: "زیرِ جائزہ",
+      filterRejected: "مسترد شدہ",
+      filterCompleted: "مکمل",
+      filterSearchPlaceholder: "کورس کا عنوان تلاش کریں...",
+      filterReset: "فلٹر ختم کریں",
+
+      // Statuses
+      statusActive: "فعال (کلاس روم کھلا ہے)",
+      statusPendingPayment: "ادائیگی مطلوب",
+      statusUnderReview: "ادائیگی زیرِ جائزہ",
+      statusRejected: "رسید مسترد — دوبارہ جمع کروائیں",
+      statusSuspended: "معطل",
+      statusCompleted: "مکمل شدہ",
+      statusExpired: "میعاد ختم",
+
+      // Explanations
+      pendingPaymentDesc: "آپ کا داخلہ ریکارڈ بن چکا ہے۔ کلاس روم تک رسائی کے لیے فیس کی ادائیگی مکمل فرمائیں۔",
+      underReviewDesc: "آپ کی ادائیگی کی رسید انتظامیہ کے پاس تصدیق کے لیے جمع ہے۔ تصدیق کے بعد کورس خودکار طور پر فعال ہو جائے گا۔",
+      rejectedNotice: "انتظامیہ کی جانب سے آپ کی رسید پر درج ذیل اعتراض کیا گیا ہے:",
+      rejectedActionHint: "براہ کرم درج بالا ریمارکس کو مدنظر رکھتے ہوئے درست ٹرانزیکشن ریفرنس کے ساتھ نئی رسید اپ لوڈ فرمائیں۔",
+      suspendedDesc: "یہ داخلہ انتظامی طور پر معطل ہے۔ مزید تفصیل کے لیے اکیڈمی سے رابطہ فرمائیں۔",
+      expiredDesc: "اس کورس کی تدریسی مدت ختم ہو چکی ہے۔",
+
+      // Actions
+      continuePaymentBtn: "ادائیگی مکمل کریں",
+      resubmitProofBtn: "نئی رسید جمع کروائیں",
+      continueLearningBtn: "تعلیم جاری رکھیں",
+      viewReceiptBtn: "رسید دیکھیں",
+      browseCatalogBtn: "کورسز دیکھیں",
+      refreshBtn: "تازہ کریں",
+
+      // Timeline
+      timelineStepEnrollment: "داخلہ کی درخواست",
+      timelineStepPayment: "رسید کی ترسیل",
+      timelineStepVerification: "انتظامی جانچ",
+      timelineStepClassroom: "کلاس روم فعال",
+      timelineVerified: "تصدیق مکمل",
+      timelineRejected: "مسترد شدہ",
+
+      // Receipt Modal
+      receiptModalTitle: "آپ کی جمع کروائی گئی رسید",
+      receiptLoading: "رسید ڈاؤنلوڈ ہو رہی ہے...",
+      receiptError: "رسید لوڈ کرنے میں دشواری پیش آئی ہے۔",
+      receiptDownload: "رسید ڈاؤنلوڈ کریں",
+      receiptOpenTab: "نئی ونڈو میں کھولیں",
+      close: "بند کریں",
+
+      // Empty states
+      emptyNoEnrollmentsTitle: "ابھی تک کوئی داخلہ نہیں ہے",
+      emptyNoEnrollmentsDesc: "آپ نے ابھی تک کسی کورس میں داخلہ نہیں لیا۔ ہمارے معیاری کورسز دیکھیں اور آج ہی اپنی تعلیم کا آغاز کریں۔",
+      emptyFilteredTitle: "کوئی نتیجہ نہیں ملا",
+      emptyFilteredDesc: "منتخب فلٹرز کے مطابق کوئی داخلہ دستیاب نہیں ہے۔",
+
+      // Card details
+      courseLevel: "تعلیمی درجہ",
+      enrolledOn: "تاریخِ اندراج",
+      tuitionFee: "کورس فیس",
+      latestTrxRef: "ٹرانزیکشن ریفرنس",
+      reviewerNotes: "انتظامیہ کے ریمارکس",
+    },
   },
   ar: {
     locale: "ar",
@@ -1546,6 +1622,82 @@ export const dictionaries: Record<Locale, Dictionary> = {
       accountSavedSuccess: "تم حفظ إعدادات الحساب بنجاح.",
       cancelBtn: "إلغاء",
       closeBtn: "إغلاق",
+    },
+    studentEnrollments: {
+      pageTitle: "سجل التسجيل والمدفوعات",
+      pageSubtitle: "تابع حالة تسجيلك في الدورات، وتتبع اعتماد إيصالات السداد، وواصل مسيرتك التعليمية",
+
+      // Stats
+      statTotalEnrollments: "إجمالي التسجيلات",
+      statActive: "دورات نشطة",
+      statPendingPayment: "بانتظار السداد",
+      statUnderReview: "قيد المراجعة",
+      statRejected: "إيصالات مرفوضة",
+      statCompleted: "دورات مكتملة",
+
+      // Filters
+      filterAll: "الكل",
+      filterActive: "نشط",
+      filterPendingPayment: "بانتظار السداد",
+      filterUnderReview: "قيد المراجعة",
+      filterRejected: "مرفوض",
+      filterCompleted: "مكتمل",
+      filterSearchPlaceholder: "البحث في عناوين الدورات...",
+      filterReset: "إلغاء التصفية",
+
+      // Statuses
+      statusActive: "نشط (الفصل الدراسي متاح)",
+      statusPendingPayment: "بانتظار السداد",
+      statusUnderReview: "الدفع قيد المراجعة",
+      statusRejected: "الإيصال مرفوض — يرجى إعادة الإرسال",
+      statusSuspended: "معلّق",
+      statusCompleted: "مكتمل",
+      statusExpired: "منتهي الصلاحية",
+
+      // Explanations
+      pendingPaymentDesc: "تم إنشاء سجل تسجيلك. لإتاحة الوصول إلى محتوى الدورة، يرجى استكمال سداد الرسوم ورفع الإيصال.",
+      underReviewDesc: "تم استلام إيصال السداد وهو قيد المراجعة والتدقيق المالي من قبل الإدارة. سيتم فتح الفصل فور الاعتماد.",
+      rejectedNotice: "أعادت الإدارة إيصال السداد مع الملاحظة التالية:",
+      rejectedActionHint: "يرجى مراعاة ملاحظات الإدارة أعلاه وإعادة إرسال إيصال جديد وصحيح مع الرقم المرجعي المناسب.",
+      suspendedDesc: "تم تعليق هذا التسجيل من قبل الإدارة. يرجى التواصل مع الدعم الفني أو إدارة الأكاديمية.",
+      expiredDesc: "انتهت فترة الدراسة المحددة لهذا التسجيل.",
+
+      // Actions
+      continuePaymentBtn: "استكمال السداد",
+      resubmitProofBtn: "إعادة إرسال الإيصال",
+      continueLearningBtn: "متابعة الدراسة",
+      viewReceiptBtn: "عرض الإيصال",
+      browseCatalogBtn: "تصفح الدورات",
+      refreshBtn: "تحديث",
+
+      // Timeline
+      timelineStepEnrollment: "طلب التسجيل",
+      timelineStepPayment: "إرسال الإيصال",
+      timelineStepVerification: "المراجعة المالية",
+      timelineStepClassroom: "تفعيل الفصل",
+      timelineVerified: "معتمد",
+      timelineRejected: "مرفوض",
+
+      // Receipt Modal
+      receiptModalTitle: "إيصال السداد المرسل",
+      receiptLoading: "جارٍ تحميل الإيصال الموثق...",
+      receiptError: "تعذر تحميل ملف الإيصال.",
+      receiptDownload: "تحميل الإيصال",
+      receiptOpenTab: "فتح في نافذة جديدة",
+      close: "إغلاق",
+
+      // Empty states
+      emptyNoEnrollmentsTitle: "لا توجد تسجيلات حتى الآن",
+      emptyNoEnrollmentsDesc: "لم تقم بالتسجيل في أي دورة بعد. تصفح دليل الدورات المعتمدة وسجل في دورتك الأولى اليوم.",
+      emptyFilteredTitle: "لا توجد نتائج مطابقة",
+      emptyFilteredDesc: "لا توجد أي تسجيلات تطابق معايير البحث أو التصفية المحددة.",
+
+      // Card details
+      courseLevel: "المستوى",
+      enrolledOn: "تاريخ التسجيل",
+      tuitionFee: "رسوم الدورة",
+      latestTrxRef: "الرقم المرجعي (TRX)",
+      reviewerNotes: "ملاحظات الإدارة",
     },
   },
   en: {
@@ -2320,5 +2472,82 @@ export const dictionaries: Record<Locale, Dictionary> = {
       cancelBtn: "Cancel",
       closeBtn: "Close",
     },
+    studentEnrollments: {
+      pageTitle: "Enrollments & Payments",
+      pageSubtitle: "Track your course enrollment statuses, verify payment receipts, and manage your learning access",
+
+      // Stats
+      statTotalEnrollments: "Total Enrollments",
+      statActive: "Active Courses",
+      statPendingPayment: "Pending Payment",
+      statUnderReview: "Under Review",
+      statRejected: "Payment Rejected",
+      statCompleted: "Completed",
+
+      // Filters
+      filterAll: "All",
+      filterActive: "Active",
+      filterPendingPayment: "Pending Payment",
+      filterUnderReview: "Under Review",
+      filterRejected: "Rejected",
+      filterCompleted: "Completed",
+      filterSearchPlaceholder: "Search by course title...",
+      filterReset: "Reset Filters",
+
+      // Statuses
+      statusActive: "Active (Classroom Unlocked)",
+      statusPendingPayment: "Pending Payment",
+      statusUnderReview: "Payment Under Review",
+      statusRejected: "Payment Rejected — Resubmission Required",
+      statusSuspended: "Suspended",
+      statusCompleted: "Completed",
+      statusExpired: "Expired",
+
+      // Explanations
+      pendingPaymentDesc: "Your enrollment record is created. To unlock classroom access, please submit your payment receipt.",
+      underReviewDesc: "Your payment receipt is under review by the finance administration. The course will automatically unlock upon verification.",
+      rejectedNotice: "The administration reviewed your payment submission and provided the following feedback:",
+      rejectedActionHint: "Please address the administrator feedback and re-upload a clear receipt with a valid transaction reference.",
+      suspendedDesc: "This enrollment has been administratively suspended. Please contact the academy administration.",
+      expiredDesc: "The study duration for this course enrollment has expired.",
+
+      // Actions
+      continuePaymentBtn: "Complete Payment",
+      resubmitProofBtn: "Resubmit Payment Proof",
+      continueLearningBtn: "Continue Learning",
+      viewReceiptBtn: "View Receipt",
+      browseCatalogBtn: "Browse Courses",
+      refreshBtn: "Refresh",
+
+      // Timeline
+      timelineStepEnrollment: "Enrolled",
+      timelineStepPayment: "Proof Submitted",
+      timelineStepVerification: "Verification",
+      timelineStepClassroom: "Classroom Access",
+      timelineVerified: "Verified",
+      timelineRejected: "Rejected",
+
+      // Receipt Modal
+      receiptModalTitle: "Submitted Payment Receipt",
+      receiptLoading: "Loading protected receipt...",
+      receiptError: "Failed to load receipt.",
+      receiptDownload: "Download Receipt",
+      receiptOpenTab: "Open in New Tab",
+      close: "Close",
+
+      // Empty states
+      emptyNoEnrollmentsTitle: "No Enrollments Found",
+      emptyNoEnrollmentsDesc: "You have not enrolled in any courses yet. Explore our course catalog to begin your learning journey.",
+      emptyFilteredTitle: "No Matching Enrollments",
+      emptyFilteredDesc: "No course enrollments match the selected filters or search query.",
+
+      // Card details
+      courseLevel: "Course Level",
+      enrolledOn: "Enrolled On",
+      tuitionFee: "Tuition Fee",
+      latestTrxRef: "Transaction Reference",
+      reviewerNotes: "Administrator Notes",
+    },
   },
 };
+
