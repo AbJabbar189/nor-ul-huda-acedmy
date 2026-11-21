@@ -67,6 +67,16 @@ class Inquiry(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
+    admin_notes: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    assigned_to_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     __table_args__ = (
         Index("ix_inquiries_email_status", "email", "status"),
@@ -74,3 +84,5 @@ class Inquiry(Base, TimestampMixin):
     )
 
     course: Mapped[Optional["Course"]] = relationship("Course", lazy="selectin")
+    assigned_to: Mapped[Optional["User"]] = relationship("User", foreign_keys=[assigned_to_id], lazy="selectin")
+

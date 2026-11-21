@@ -777,5 +777,34 @@ export interface StudentEnrollmentsDictionary {
   reviewerNotes: string;
 }
 
+export interface InquiryItem {
+  id: string;
+  full_name: string;
+  email: string;
+  phone_number?: string | null;
+  inquiry_type: string;
+  course_id?: string | null;
+  subject?: string | null;
+  message: string;
+  locale: string;
+  status: "PENDING" | "CONTACTED" | "IN_PROGRESS" | "RESOLVED" | "CLOSED" | string;
+  admin_notes?: string | null;
+  assigned_to_id?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  course_title?: string | null;
+  course_slug?: string | null;
+  assigned_to_name?: string | null;
+}
+
+export interface InquiryStats {
+  total: number;
+  pending: number;
+  contacted: number;
+  in_progress: number;
+  resolved: number;
+  closed: number;
+}
+
 
 

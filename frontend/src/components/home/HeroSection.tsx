@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Dictionary, Locale } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import { siteConfig } from "../../lib/config";
 import { BookOpen, ShieldCheck, Award, MessageCircle, ArrowRight, ArrowLeft } from "lucide-react";
 
 interface HeroSectionProps {
@@ -13,6 +14,10 @@ interface HeroSectionProps {
 export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
   const isRtl = dict.direction === "rtl";
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
+
+  const whatsappHref = siteConfig.whatsappNumber
+    ? `https://wa.me/${siteConfig.whatsappNumber}?text=Assalam-o-Alaikum%20Noorul%20Huda%20Academy`
+    : `/${locale}/contact`;
 
   return (
     <section className="relative overflow-hidden pt-8 pb-16 md:pt-14 md:pb-24 bg-gradient-to-b from-[#F7FAF5] to-white border-b border-[#DCE6D8]">
@@ -50,8 +55,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
               <Button
                 variant="whatsapp"
                 size="lg"
-                href="https://wa.me/?text=Assalam-o-Alaikum%20Noorul%20Huda%20Academy"
-                external
+                href={whatsappHref}
+                external={Boolean(siteConfig.whatsappNumber)}
                 icon={<MessageCircle className="w-5 h-5" />}
               >
                 {dict.hero.whatsappBtn}

@@ -10,6 +10,8 @@ export default function robots(): MetadataRoute.Robots {
         allow: ["/", "/ur", "/ar", "/en"],
         disallow: [
           "/api/",
+          "/*/portal/",
+          "/*/classroom/",
           "/*/admin/",
           "/*/teacher/",
           "/*/student/",

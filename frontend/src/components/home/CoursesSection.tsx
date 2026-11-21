@@ -1,15 +1,43 @@
 import React from "react";
+import Link from "next/link";
 import { Dictionary, Locale } from "../../lib/types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
-import { BookOpen, Clock, Layers, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  BookOpen,
+  Clock,
+  Layers,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  ArrowLeft,
+  GraduationCap,
+} from "lucide-react";
 
 interface CoursesSectionProps {
   dict: Dictionary;
   locale: Locale;
 }
 
-export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict }) => {
+export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict, locale }) => {
+  const isRtl = locale === "ur" || locale === "ar";
+  const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
+
+  const catalogLabels = {
+    ur: {
+      browseAllBtn: "تمام تعلیمی پروگرامز و کورسز دیکھیں",
+      browseSubtitle: "آن لائن تدریس، لچکدار اوقات اور باضابطہ اسناد",
+    },
+    ar: {
+      browseAllBtn: "تصفح جميع البرامج والمقررات الدراسية",
+      browseSubtitle: "تعليم عبر الإنترنت، أوقات مرنة وشهادات معتمدة",
+    },
+    en: {
+      browseAllBtn: "Browse All Educational Programs & Courses",
+      browseSubtitle: "Online learning, flexible scheduling, and verified certificates",
+    },
+  }[locale];
+
   return (
     <section id="courses" className="py-16 md:py-24 bg-white border-b border-[#DCE6D8]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -51,7 +79,9 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict }) => {
 
                 {/* Course Title */}
                 <h3 className="text-xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors">
-                  {course.title}
+                  <Link href={`/${locale}/courses/${course.slug}`}>
+                    {course.title}
+                  </Link>
                 </h3>
 
                 {/* Course Metadata (Level & Proposed Duration) */}
@@ -87,25 +117,46 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict }) => {
                 </div>
               </div>
 
-              {/* Card Footer with Status Note and Action */}
+              {/* Card Footer with Functional Route to Course Detail */}
               <div className="pt-6 mt-6 border-t border-[#DCE6D8] space-y-3">
                 <p className="text-xs text-amber-900 bg-amber-50/70 p-2 rounded border border-amber-200/60 text-center font-medium">
                   {course.statusNotice}
                 </p>
 
                 <Button
-                  variant="outline"
+                  variant="primary"
                   size="md"
-                  href={`https://wa.me/?text=Inquiry%20regarding%20course:%20${encodeURIComponent(course.title)}`}
-                  external
+                  href={`/${locale}/courses/${course.slug}`}
                   className="w-full justify-center"
-                  icon={<BookOpen className="w-4 h-4" />}
+                  icon={<ArrowIcon className="w-4 h-4 rtl:rotate-0" />}
                 >
                   {dict.coursesSection.viewDetailsBtn}
                 </Button>
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Catalog Navigation CTA Bar */}
+        <div className="mt-14 p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-[#EAF2E7] via-[#F1F6EE] to-[#EAF2E7] border border-[#DCE6D8] flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-start">
+          <div className="space-y-1">
+            <h3 className="font-extrabold text-lg text-[#0A5F42] flex items-center justify-center sm:justify-start gap-2">
+              <GraduationCap className="w-5 h-5 text-[#68912B]" />
+              <span>{catalogLabels.browseAllBtn}</span>
+            </h3>
+            <p className="text-xs sm:text-sm text-[#4A5E52]">
+              {catalogLabels.browseSubtitle}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="lg"
+            href={`/${locale}/courses`}
+            icon={<ArrowIcon className="w-4 h-4 rtl:rotate-0" />}
+            className="shrink-0"
+          >
+            {dict.nav.courses}
+          </Button>
         </div>
       </div>
     </section>

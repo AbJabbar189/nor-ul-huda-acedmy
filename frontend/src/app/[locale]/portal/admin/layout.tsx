@@ -7,18 +7,20 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark } from "lucide-react";
+import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare } from "lucide-react";
 
 function AdminNavLinks({
   locale,
   navLabels,
   canReviewCourses,
   canManageFinance,
+  canManageInquiries,
 }: {
   locale: Locale;
   navLabels: any;
   canReviewCourses: boolean;
   canManageFinance: boolean;
+  canManageInquiries: boolean;
 }) {
   const pathname = usePathname();
   const isReviewsActive =
@@ -26,6 +28,7 @@ function AdminNavLinks({
     pathname.startsWith(`/${locale}/portal/admin/reviews`);
   const isPaymentsActive = pathname.startsWith(`/${locale}/portal/admin/payments`);
   const isAccountsActive = pathname.startsWith(`/${locale}/portal/admin/payment-accounts`);
+  const isInquiriesActive = pathname.startsWith(`/${locale}/portal/admin/inquiries`);
 
   return (
     <div className="flex items-center gap-1 sm:gap-2">
@@ -40,6 +43,20 @@ function AdminNavLinks({
         >
           <ClipboardCheck className="w-3.5 h-3.5" />
           <span>{navLabels.reviewQueue}</span>
+        </Link>
+      )}
+
+      {canManageInquiries && (
+        <Link
+          href={`/${locale}/portal/admin/inquiries`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            isInquiriesActive
+              ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+              : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          <span>{navLabels.inquiries}</span>
         </Link>
       )}
 
@@ -97,6 +114,7 @@ export default function AdminPortalLayout({
     ur: {
       portalTitle: "ایڈمن پورٹل",
       reviewQueue: "جائزہ قطار",
+      inquiries: "استفسارات و داخلہ",
       payments: "ادائیگیاں",
       paymentAccounts: "ادائیگی کھاتے",
       home: "مرکزی صفحہ",
@@ -110,6 +128,7 @@ export default function AdminPortalLayout({
     ar: {
       portalTitle: "بوابة الإدارة",
       reviewQueue: "قائمة المراجعة",
+      inquiries: "الاستفسارات والقبول",
       payments: "المدفوعات",
       paymentAccounts: "حسابات الدفع",
       home: "الرئيسية",
@@ -123,6 +142,7 @@ export default function AdminPortalLayout({
     en: {
       portalTitle: "Admin Portal",
       reviewQueue: "Review Queue",
+      inquiries: "Inquiries & Leads",
       payments: "Payments",
       paymentAccounts: "Payment Accounts",
       home: "Main Site",
@@ -153,6 +173,10 @@ export default function AdminPortalLayout({
     roles.includes("SUPER_ADMIN") ||
     roles.includes("ADMIN") ||
     roles.includes("FINANCE_MANAGER");
+  const canManageInquiries =
+    roles.includes("SUPER_ADMIN") ||
+    roles.includes("ADMIN") ||
+    roles.includes("ACADEMIC_MANAGER");
 
   return (
     <ProtectedRoute
@@ -192,6 +216,7 @@ export default function AdminPortalLayout({
                   navLabels={navLabels}
                   canReviewCourses={canReviewCourses}
                   canManageFinance={canManageFinance}
+                  canManageInquiries={canManageInquiries}
                 />
               </Suspense>
 

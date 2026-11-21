@@ -19,15 +19,25 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isAuthenticated } = useAuth();
 
-  const isTeacher = user?.roles.includes("TEACHER");
+  const isAdmin =
+    user?.roles?.includes("SUPER_ADMIN") ||
+    user?.roles?.includes("ADMIN") ||
+    user?.roles?.includes("ACADEMIC_MANAGER") ||
+    user?.roles?.includes("FINANCE_MANAGER");
+  const isTeacher = user?.roles?.includes("TEACHER");
+
   const portalHref = !isAuthenticated
     ? `/${locale}/login`
+    : isAdmin
+    ? `/${locale}/portal/admin`
     : isTeacher
     ? `/${locale}/portal/teacher`
     : `/${locale}/portal/student`;
 
   const portalLabel = !isAuthenticated
     ? dict.nav.studentPortal
+    : isAdmin
+    ? (locale === "en" ? "Admin Portal" : locale === "ar" ? "بوابة الإدارة" : "ایڈمن پورٹل")
     : isTeacher
     ? (locale === "en" ? "Faculty Portal" : locale === "ar" ? "بوابة المدرس" : "اساتذہ پورٹل")
     : (locale === "en" ? "My Dashboard" : locale === "ar" ? "لوحة الطالب" : "طالب علم ڈیش بورڈ");
