@@ -370,3 +370,112 @@ class StudentAttemptSummary(BaseModel):
     obtained_marks: Optional[float] = None
     percentage: Optional[float] = None
     is_passed: Optional[bool] = None
+
+
+# ============================================================================
+# Teacher Evaluation & Grading Schemas
+# ============================================================================
+
+class AttemptEvaluationQueueItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    exam_id: str
+    exam_title: str
+    course_id: str
+    course_title: Optional[str] = None
+    student_id: str
+    student_name: str
+    student_email: Optional[str] = None
+    attempt_number: int
+    status: str
+    started_at: datetime
+    submitted_at: Optional[datetime] = None
+    evaluated_at: Optional[datetime] = None
+    total_marks: float
+    obtained_marks: Optional[float] = None
+    percentage: Optional[float] = None
+    is_passed: Optional[bool] = None
+    total_questions: int = 0
+    pending_manual_grading_count: int = 0
+
+
+class QuestionEvaluationOption(BaseModel):
+    id: str
+    option_text: str
+    is_correct: bool
+    display_order: int
+
+
+class StudentAnswerEvaluationDetail(BaseModel):
+    id: Optional[str] = None
+    selected_option_ids: Optional[List[str]] = None
+    answer_text: Optional[str] = None
+    saved_at: Optional[datetime] = None
+    is_graded: bool = False
+    awarded_marks: Optional[float] = None
+    teacher_feedback: Optional[str] = None
+    evaluated_at: Optional[datetime] = None
+
+
+class QuestionEvaluationDetail(BaseModel):
+    exam_question_id: str
+    question_id: str
+    question_text: str
+    question_type: str
+    max_marks: float
+    display_order: int
+    explanation: Optional[str] = None
+    options: List[QuestionEvaluationOption] = []
+    student_answer: Optional[StudentAnswerEvaluationDetail] = None
+
+
+class AttemptEvaluationDetail(BaseModel):
+    id: str
+    exam_id: str
+    exam_title: str
+    course_id: str
+    course_title: Optional[str] = None
+    student_id: str
+    student_name: str
+    student_email: Optional[str] = None
+    attempt_number: int
+    status: str
+    started_at: datetime
+    submitted_at: Optional[datetime] = None
+    evaluated_at: Optional[datetime] = None
+    duration_minutes: int
+    total_marks: float
+    obtained_marks: Optional[float] = None
+    percentage: Optional[float] = None
+    is_passed: Optional[bool] = None
+    passing_percentage: float
+    pending_manual_grading_count: int
+    questions: List[QuestionEvaluationDetail]
+
+
+class ManualGradeSubmitRequest(BaseModel):
+    awarded_marks: float = Field(..., ge=0.0)
+    teacher_feedback: Optional[str] = None
+
+
+class ManualGradeSubmitResponse(BaseModel):
+    exam_question_id: str
+    awarded_marks: float
+    teacher_feedback: Optional[str] = None
+    is_graded: bool
+    evaluated_at: datetime
+    current_obtained_marks: float
+    pending_manual_grading_count: int
+
+
+class EvaluationFinalizeResponse(BaseModel):
+    id: str
+    status: str
+    obtained_marks: float
+    total_marks: float
+    percentage: float
+    is_passed: bool
+    evaluated_at: datetime
+    message: str
+

@@ -68,6 +68,14 @@ from app.schemas.examination import (
     StudentAnswerRead,
     StudentAnswerSaveRequest,
     StudentAttemptSummary,
+    AttemptEvaluationDetail,
+    AttemptEvaluationQueueItem,
+    EvaluationFinalizeResponse,
+    ManualGradeSubmitRequest,
+    ManualGradeSubmitResponse,
+    QuestionEvaluationDetail,
+    QuestionEvaluationOption,
+    StudentAnswerEvaluationDetail,
 )
 
 router = APIRouter(prefix="/lms", tags=["LMS Examinations & Assessments"])
@@ -1589,6 +1597,7 @@ async def submit_exam_attempt(
     if now > (ensure_utc(attempt.expires_at) + timedelta(seconds=SUBMISSION_GRACE_PERIOD_SECONDS)):
         attempt.status = AttemptStatus.EXPIRED.value
         attempt.submitted_at = now
+        await auto_grade_attempt(attempt, db)
         await db.commit()
         return ExamSubmitResponse(
             id=attempt.id,
@@ -1600,8 +1609,8 @@ async def submit_exam_attempt(
             message="Time expired. Examination marked as expired.",
         )
 
-    attempt.status = AttemptStatus.SUBMITTED.value
     attempt.submitted_at = now
+    await auto_grade_attempt(attempt, db)
 
     db.add(
         AuditLog(
@@ -1613,6 +1622,8 @@ async def submit_exam_attempt(
                 "exam_id": attempt.exam_id,
                 "attempt_number": attempt.attempt_number,
                 "submitted_at": now.isoformat(),
+                "status": attempt.status,
+                "obtained_marks": attempt.obtained_marks,
             }),
         )
     )
@@ -1629,6 +1640,115 @@ async def submit_exam_attempt(
         total_marks=attempt.total_marks,
         message="Examination submitted successfully.",
     )
+
+
+async def auto_grade_attempt(attempt: ExamAttempt, db: AsyncSession) -> None:
+    """
+    Auto-grades all objective questions for an exam attempt.
+    Creates missing StudentAnswer rows for unattempted questions.
+    If all questions are objective, marks the attempt as EVALUATED and computes score/pass status.
+    """
+    now = utc_now()
+    eq_stmt = (
+        select(ExamQuestion)
+        .options(
+            selectinload(ExamQuestion.question).selectinload(Question.options)
+        )
+        .where(ExamQuestion.exam_id == attempt.exam_id)
+        .order_by(ExamQuestion.display_order.asc())
+    )
+    eq_res = await db.execute(eq_stmt)
+    exam_questions = eq_res.scalars().all()
+
+    ans_stmt = select(StudentAnswer).where(StudentAnswer.attempt_id == attempt.id)
+    ans_res = await db.execute(ans_stmt)
+    existing_answers = {ans.exam_question_id: ans for ans in ans_res.scalars().all()}
+
+    exam = await db.get(Exam, attempt.exam_id)
+    all_answers = []
+
+    for eq in exam_questions:
+        q = eq.question
+        ans = existing_answers.get(eq.id)
+        if not ans:
+            ans = StudentAnswer(
+                attempt_id=attempt.id,
+                exam_question_id=eq.id,
+                selected_option_ids=None,
+                answer_text=None,
+                saved_at=now,
+                is_graded=False,
+            )
+            db.add(ans)
+
+        q_type = q.question_type.upper() if q.question_type else ""
+        if q_type in (QuestionType.SINGLE_CHOICE.value, QuestionType.TRUE_FALSE.value):
+            correct_opts = [o.id for o in q.options if o.is_correct]
+            selected = []
+            if ans.selected_option_ids:
+                try:
+                    parsed = json.loads(ans.selected_option_ids) if isinstance(ans.selected_option_ids, str) else ans.selected_option_ids
+                    if isinstance(parsed, list):
+                        selected = parsed
+                    elif parsed is not None:
+                        selected = [parsed]
+                except Exception:
+                    selected = [ans.selected_option_ids]
+
+            if len(selected) == 1 and len(correct_opts) == 1 and str(selected[0]) == str(correct_opts[0]):
+                ans.awarded_marks = float(eq.marks)
+            else:
+                ans.awarded_marks = 0.0
+            ans.is_graded = True
+            ans.evaluated_at = now
+        elif q_type == QuestionType.MULTIPLE_CHOICE.value:
+            correct_opts_set = {str(o.id) for o in q.options if o.is_correct}
+            selected = []
+            if ans.selected_option_ids:
+                try:
+                    parsed = json.loads(ans.selected_option_ids) if isinstance(ans.selected_option_ids, str) else ans.selected_option_ids
+                    if isinstance(parsed, list):
+                        selected = parsed
+                    elif parsed is not None:
+                        selected = [parsed]
+                except Exception:
+                    selected = [ans.selected_option_ids]
+            selected_set = {str(s) for s in selected}
+            if len(correct_opts_set) > 0 and selected_set == correct_opts_set:
+                ans.awarded_marks = float(eq.marks)
+            else:
+                ans.awarded_marks = 0.0
+            ans.is_graded = True
+            ans.evaluated_at = now
+        else:
+            # Descriptive questions (SHORT_ANSWER, ESSAY)
+            if not ans.is_graded:
+                ans.is_graded = False
+                ans.awarded_marks = None
+
+        all_answers.append(ans)
+
+    all_graded = len(all_answers) > 0 and all(a.is_graded for a in all_answers)
+    if all_graded:
+        attempt.obtained_marks = float(round(sum(a.awarded_marks or 0.0 for a in all_answers), 2))
+        attempt.percentage = (
+            float(round((attempt.obtained_marks / attempt.total_marks * 100.0), 2))
+            if attempt.total_marks > 0
+            else 0.0
+        )
+        attempt.is_passed = attempt.percentage >= (exam.passing_percentage if exam else 0.0)
+        attempt.status = AttemptStatus.EVALUATED.value
+        attempt.evaluated_at = now
+    else:
+        if attempt.status != AttemptStatus.EXPIRED.value:
+            attempt.status = AttemptStatus.SUBMITTED.value
+        attempt.obtained_marks = float(round(sum(a.awarded_marks or 0.0 for a in all_answers if a.is_graded and a.awarded_marks is not None), 2))
+        attempt.percentage = (
+            float(round((attempt.obtained_marks / attempt.total_marks * 100.0), 2))
+            if attempt.total_marks > 0
+            else 0.0
+        )
+        attempt.is_passed = None
 
 
 @router.get(
@@ -1651,3 +1771,411 @@ async def list_student_exam_attempts(
     )
     res = await db.execute(stmt)
     return res.scalars().all()
+
+
+# ============================================================================
+# Teacher Evaluation & Grading Endpoints
+# ============================================================================
+
+def _get_course_title(course: Optional[Course]) -> Optional[str]:
+    if not course:
+        return None
+    if getattr(course, "translations", None) and len(course.translations) > 0:
+        return course.translations[0].title
+    return getattr(course, "slug", "Course")
+
+
+@router.get(
+    "/admin/attempts/evaluation-queue",
+    response_model=List[AttemptEvaluationQueueItem],
+    summary="Get queue of examination attempts for evaluation and grading",
+)
+async def get_evaluation_queue(
+    course_id: Optional[str] = Query(None),
+    exam_id: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    current_user: User = Depends(require_permission(PermissionEnum.EXAMS_GRADE)),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(ExamAttempt)
+        .options(
+            selectinload(ExamAttempt.exam).selectinload(Exam.course),
+            selectinload(ExamAttempt.exam).selectinload(Exam.exam_questions),
+            selectinload(ExamAttempt.student),
+            selectinload(ExamAttempt.answers),
+        )
+        .join(Exam, Exam.id == ExamAttempt.exam_id)
+        .order_by(ExamAttempt.submitted_at.desc().nullslast(), ExamAttempt.started_at.desc())
+    )
+
+    if not _is_staff_admin_or_academic(current_user):
+        teacher_courses_stmt = select(Course.id).where(Course.instructor_id == current_user.id)
+        tc_res = await db.execute(teacher_courses_stmt)
+        allowed_course_ids = [c[0] for c in tc_res.all()]
+        stmt = stmt.where(Exam.course_id.in_(allowed_course_ids))
+
+    if course_id:
+        stmt = stmt.where(Exam.course_id == course_id)
+    if exam_id:
+        stmt = stmt.where(ExamAttempt.exam_id == exam_id)
+    if status_filter:
+        stmt = stmt.where(ExamAttempt.status == status_filter.upper().strip())
+    else:
+        # Default: show SUBMITTED, EVALUATED, and EXPIRED
+        stmt = stmt.where(ExamAttempt.status.in_([
+            AttemptStatus.SUBMITTED.value,
+            AttemptStatus.EVALUATED.value,
+            AttemptStatus.EXPIRED.value,
+        ]))
+
+    res = await db.execute(stmt)
+    attempts = res.scalars().all()
+
+    items = []
+    for att in attempts:
+        exam = att.exam
+        student = att.student
+        course = exam.course if exam else None
+
+        # Calculate pending manual count
+        answers_by_eq = {ans.exam_question_id: ans for ans in att.answers}
+        pending_count = 0
+        if exam and exam.exam_questions:
+            for eq in exam.exam_questions:
+                ans = answers_by_eq.get(eq.id)
+                if not ans or not ans.is_graded:
+                    pending_count += 1
+
+        items.append(
+            AttemptEvaluationQueueItem(
+                id=att.id,
+                exam_id=att.exam_id,
+                exam_title=exam.title if exam else "Unknown Exam",
+                course_id=exam.course_id if exam else "",
+                course_title=_get_course_title(course),
+                student_id=att.student_id,
+                student_name=student.full_name if student else "Unknown Student",
+                student_email=student.email if student else None,
+                attempt_number=att.attempt_number,
+                status=att.status,
+                started_at=att.started_at,
+                submitted_at=att.submitted_at,
+                evaluated_at=att.evaluated_at,
+                total_marks=att.total_marks,
+                obtained_marks=att.obtained_marks,
+                percentage=att.percentage,
+                is_passed=att.is_passed,
+                total_questions=len(exam.exam_questions) if exam and exam.exam_questions else 0,
+                pending_manual_grading_count=pending_count,
+            )
+        )
+
+    return items
+
+
+@router.get(
+    "/admin/attempts/{attempt_id}/evaluation",
+    response_model=AttemptEvaluationDetail,
+    summary="Get full attempt details with questions, student answers, and grading rubrics for teacher evaluation",
+)
+async def get_attempt_evaluation(
+    attempt_id: str,
+    current_user: User = Depends(require_permission(PermissionEnum.EXAMS_GRADE)),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(ExamAttempt)
+        .options(
+            selectinload(ExamAttempt.exam).selectinload(Exam.course),
+            selectinload(ExamAttempt.exam)
+            .selectinload(Exam.exam_questions)
+            .selectinload(ExamQuestion.question)
+            .selectinload(Question.options),
+            selectinload(ExamAttempt.student),
+            selectinload(ExamAttempt.answers),
+        )
+        .where(ExamAttempt.id == attempt_id)
+    )
+    res = await db.execute(stmt)
+    attempt = res.scalar_one_or_none()
+    if not attempt:
+        raise HTTPException(status_code=404, detail="Attempt not found.")
+
+    exam = attempt.exam
+    await _verify_teacher_course_authorization(current_user, exam.course_id, db)
+
+    student = attempt.student
+    course = exam.course if exam else None
+
+    answers_by_eq = {ans.exam_question_id: ans for ans in attempt.answers}
+    question_details = []
+    pending_count = 0
+
+    for eq in exam.exam_questions:
+        q = eq.question
+        ans = answers_by_eq.get(eq.id)
+
+        ans_detail = None
+        if ans:
+            selected_opts = None
+            if ans.selected_option_ids:
+                try:
+                    selected_opts = json.loads(ans.selected_option_ids) if isinstance(ans.selected_option_ids, str) else ans.selected_option_ids
+                    if not isinstance(selected_opts, list):
+                        selected_opts = [str(selected_opts)]
+                except Exception:
+                    selected_opts = [ans.selected_option_ids]
+
+            ans_detail = StudentAnswerEvaluationDetail(
+                id=ans.id,
+                selected_option_ids=selected_opts,
+                answer_text=ans.answer_text,
+                saved_at=ans.saved_at,
+                is_graded=ans.is_graded,
+                awarded_marks=ans.awarded_marks,
+                teacher_feedback=ans.teacher_feedback,
+                evaluated_at=ans.evaluated_at,
+            )
+            if not ans.is_graded:
+                pending_count += 1
+        else:
+            pending_count += 1
+
+        opts = [
+            QuestionEvaluationOption(
+                id=o.id,
+                option_text=o.option_text,
+                is_correct=o.is_correct,
+                display_order=o.display_order,
+            )
+            for o in q.options
+        ]
+
+        question_details.append(
+            QuestionEvaluationDetail(
+                exam_question_id=eq.id,
+                question_id=q.id,
+                question_text=q.question_text,
+                question_type=q.question_type,
+                max_marks=eq.marks,
+                display_order=eq.display_order,
+                explanation=q.explanation,
+                options=opts,
+                student_answer=ans_detail,
+            )
+        )
+
+    return AttemptEvaluationDetail(
+        id=attempt.id,
+        exam_id=attempt.exam_id,
+        exam_title=exam.title,
+        course_id=exam.course_id,
+        course_title=_get_course_title(course),
+        student_id=attempt.student_id,
+        student_name=student.full_name if student else "Unknown Student",
+        student_email=student.email if student else None,
+        attempt_number=attempt.attempt_number,
+        status=attempt.status,
+        started_at=attempt.started_at,
+        submitted_at=attempt.submitted_at,
+        evaluated_at=attempt.evaluated_at,
+        duration_minutes=exam.duration_minutes,
+        total_marks=attempt.total_marks,
+        obtained_marks=attempt.obtained_marks,
+        percentage=attempt.percentage,
+        is_passed=attempt.is_passed,
+        passing_percentage=exam.passing_percentage,
+        pending_manual_grading_count=pending_count,
+        questions=question_details,
+    )
+
+
+@router.post(
+    "/admin/attempts/{attempt_id}/answers/{exam_question_id}/grade",
+    response_model=ManualGradeSubmitResponse,
+    summary="Award marks and provide teacher feedback for a specific question answer",
+)
+async def grade_student_answer(
+    attempt_id: str,
+    exam_question_id: str,
+    payload: ManualGradeSubmitRequest,
+    current_user: User = Depends(require_permission(PermissionEnum.EXAMS_GRADE)),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(ExamAttempt)
+        .options(
+            selectinload(ExamAttempt.exam).selectinload(Exam.exam_questions),
+            selectinload(ExamAttempt.answers),
+        )
+        .where(ExamAttempt.id == attempt_id)
+    )
+    res = await db.execute(stmt)
+    attempt = res.scalar_one_or_none()
+    if not attempt:
+        raise HTTPException(status_code=404, detail="Attempt not found.")
+
+    if attempt.status == AttemptStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=400, detail="Cannot grade an attempt that is still in progress.")
+
+    exam = attempt.exam
+    await _verify_teacher_course_authorization(current_user, exam.course_id, db)
+
+    # Locate exam question
+    eq = next((q for q in exam.exam_questions if q.id == exam_question_id), None)
+    if not eq:
+        raise HTTPException(status_code=404, detail="Exam question not found in this examination.")
+
+    # Validate awarded_marks bounds
+    if payload.awarded_marks < 0.0 or payload.awarded_marks > eq.marks:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Awarded marks must be between 0 and {eq.marks}.",
+        )
+
+    now = utc_now()
+    ans = next((a for a in attempt.answers if a.exam_question_id == eq.id), None)
+    if not ans:
+        ans = StudentAnswer(
+            attempt_id=attempt.id,
+            exam_question_id=eq.id,
+            selected_option_ids=None,
+            answer_text=None,
+            saved_at=now,
+        )
+        db.add(ans)
+        attempt.answers.append(ans)
+
+    ans.awarded_marks = float(payload.awarded_marks)
+    ans.teacher_feedback = payload.teacher_feedback.strip() if payload.teacher_feedback else None
+    ans.is_graded = True
+    ans.evaluated_at = now
+
+    # Update running obtained marks
+    current_obtained = sum(a.awarded_marks or 0.0 for a in attempt.answers if a.is_graded and a.awarded_marks is not None)
+    attempt.obtained_marks = float(round(current_obtained, 2))
+
+    # Count pending
+    pending_count = 0
+    ans_by_eq = {a.exam_question_id: a for a in attempt.answers}
+    for q_item in exam.exam_questions:
+        a = ans_by_eq.get(q_item.id)
+        if not a or not a.is_graded:
+            pending_count += 1
+
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="EXAM_QUESTION_MANUALLY_GRADED",
+            resource_type="student_answer",
+            resource_id=ans.id,
+            payload=json.dumps({
+                "attempt_id": attempt.id,
+                "exam_question_id": eq.id,
+                "awarded_marks": ans.awarded_marks,
+                "max_marks": eq.marks,
+            }),
+        )
+    )
+
+    await db.commit()
+    await db.refresh(ans)
+
+    return ManualGradeSubmitResponse(
+        exam_question_id=eq.id,
+        awarded_marks=ans.awarded_marks,
+        teacher_feedback=ans.teacher_feedback,
+        is_graded=ans.is_graded,
+        evaluated_at=ans.evaluated_at,
+        current_obtained_marks=attempt.obtained_marks or 0.0,
+        pending_manual_grading_count=pending_count,
+    )
+
+
+@router.post(
+    "/admin/attempts/{attempt_id}/finalize-evaluation",
+    response_model=EvaluationFinalizeResponse,
+    summary="Finalize evaluation for an examination attempt, computing final score, percentage, and pass/fail status",
+)
+async def finalize_attempt_evaluation(
+    attempt_id: str,
+    current_user: User = Depends(require_permission(PermissionEnum.EXAMS_GRADE)),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(ExamAttempt)
+        .options(
+            selectinload(ExamAttempt.exam).selectinload(Exam.exam_questions),
+            selectinload(ExamAttempt.answers),
+        )
+        .where(ExamAttempt.id == attempt_id)
+    )
+    res = await db.execute(stmt)
+    attempt = res.scalar_one_or_none()
+    if not attempt:
+        raise HTTPException(status_code=404, detail="Attempt not found.")
+
+    if attempt.status == AttemptStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=400, detail="Cannot finalize an attempt that is still in progress.")
+
+    exam = attempt.exam
+    await _verify_teacher_course_authorization(current_user, exam.course_id, db)
+
+    ans_by_eq = {a.exam_question_id: a for a in attempt.answers}
+    ungraded_count = 0
+    for eq in exam.exam_questions:
+        a = ans_by_eq.get(eq.id)
+        if not a or not a.is_graded:
+            ungraded_count += 1
+
+    if ungraded_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot finalize evaluation: there are {ungraded_count} question(s) still ungraded.",
+        )
+
+    now = utc_now()
+    total_obtained = sum(a.awarded_marks or 0.0 for a in attempt.answers)
+    attempt.obtained_marks = float(round(total_obtained, 2))
+    attempt.percentage = (
+        float(round((attempt.obtained_marks / attempt.total_marks * 100.0), 2))
+        if attempt.total_marks > 0
+        else 0.0
+    )
+    attempt.is_passed = attempt.percentage >= exam.passing_percentage
+    attempt.status = AttemptStatus.EVALUATED.value
+    attempt.evaluated_at = now
+
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="EXAM_EVALUATION_FINALIZED",
+            resource_type="exam_attempt",
+            resource_id=attempt.id,
+            payload=json.dumps({
+                "exam_id": attempt.exam_id,
+                "student_id": attempt.student_id,
+                "obtained_marks": attempt.obtained_marks,
+                "total_marks": attempt.total_marks,
+                "percentage": attempt.percentage,
+                "is_passed": attempt.is_passed,
+                "evaluated_at": now.isoformat(),
+            }),
+        )
+    )
+
+    await db.commit()
+    await db.refresh(attempt)
+
+    return EvaluationFinalizeResponse(
+        id=attempt.id,
+        status=attempt.status,
+        obtained_marks=attempt.obtained_marks,
+        total_marks=attempt.total_marks,
+        percentage=attempt.percentage,
+        is_passed=attempt.is_passed,
+        evaluated_at=attempt.evaluated_at,
+        message="Examination attempt evaluation successfully finalized.",
+    )
+

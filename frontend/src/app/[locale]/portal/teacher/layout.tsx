@@ -6,8 +6,8 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
-import { Locale } from "../../../../lib/types";
-import { BookOpen, LogOut, Home, GraduationCap, FileQuestion, ClipboardCheck } from "lucide-react";
+import { Locale } from "@/lib/types";
+import { BookOpen, LogOut, Home, GraduationCap, FileQuestion, ClipboardCheck, Award } from "lucide-react";
 
 export default function TeacherPortalLayout({
   children,
@@ -34,6 +34,7 @@ export default function TeacherPortalLayout({
       assignedCourses: "نامزد کورسز",
       questionBank: "بینکِ سوالات",
       exams: "امتحانات و ٹیسٹ",
+      evaluation: "جانچ و مارکنگ",
       home: "مرکزی صفحہ",
       logout: "لاگ آؤٹ",
       roleTeacher: "استاذِ اکیڈمی",
@@ -43,6 +44,7 @@ export default function TeacherPortalLayout({
       assignedCourses: "الدورات المكلفة",
       questionBank: "بنك الأسئلة",
       exams: "الامتحانات والاختبارات",
+      evaluation: "التقييم والتصحيح",
       home: "الرئيسية",
       logout: "تسجيل الخروج",
       roleTeacher: "مدرس",
@@ -52,6 +54,7 @@ export default function TeacherPortalLayout({
       assignedCourses: "Assigned Courses",
       questionBank: "Question Bank",
       exams: "Examinations",
+      evaluation: "Evaluation",
       home: "Main Site",
       logout: "Sign Out",
       roleTeacher: "Faculty",
@@ -110,6 +113,13 @@ export default function TeacherPortalLayout({
               >
                 <ClipboardCheck className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{navLabels.exams}</span>
+              </Link>
+              <Link
+                href={`/${locale}/portal/teacher/exams/evaluation`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] hover:bg-[#EAF2E7] transition-colors"
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{navLabels.evaluation}</span>
               </Link>
               <Link
                 href={`/${locale}`}

@@ -335,13 +335,22 @@ export default function ExamListDashboard({ locale }: ExamListDashboardProps) {
             {t.pageSubtitle}
           </p>
         </div>
-        <Link
-          href={`/${locale}/portal/teacher/exams/new`}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#0A5F42] hover:bg-[#F6F9F5] text-xs sm:text-sm font-bold shadow-xs transition-colors shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t.createBtn}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Link
+            href={`/${locale}/portal/teacher/exams/evaluation`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+          >
+            <Award className="w-4 h-4 text-yellow-300" />
+            <span>{locale === "en" ? "Evaluation Queue" : locale === "ar" ? "قائمة التقييم" : "جانچ کی قطار"}</span>
+          </Link>
+          <Link
+            href={`/${locale}/portal/teacher/exams/new`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#0A5F42] hover:bg-[#F6F9F5] text-xs sm:text-sm font-bold shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t.createBtn}</span>
+          </Link>
+        </div>
       </div>
 
       {/* Summary Metrics */}

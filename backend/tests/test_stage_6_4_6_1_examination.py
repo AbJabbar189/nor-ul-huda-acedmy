@@ -649,7 +649,7 @@ async def test_attempt_lifecycle_autosave_idempotency_and_limits(db_session: Asy
         )
         assert sub_res.status_code == 200
         sub_data = sub_res.json()
-        assert sub_data["status"] == "SUBMITTED"
+        assert sub_data["status"] in ("SUBMITTED", "EVALUATED")
         assert sub_data["submitted_at"] is not None
 
         # 5. Idempotent Submission: Submitting again succeeds without error
@@ -658,7 +658,7 @@ async def test_attempt_lifecycle_autosave_idempotency_and_limits(db_session: Asy
             headers={"Authorization": f"Bearer {student_token}"},
         )
         assert sub2_res.status_code == 200
-        assert sub2_res.json()["status"] == "SUBMITTED"
+        assert sub2_res.json()["status"] in ("SUBMITTED", "EVALUATED")
 
         # 6. Cannot update answers after submission
         locked_save = await client.post(
@@ -774,7 +774,7 @@ async def test_sequential_multiple_attempts_lifecycle(db_session: AsyncSession):
             headers={"Authorization": f"Bearer {student_token}"},
         )
         assert sub1_res.status_code == 200
-        assert sub1_res.json()["status"] == "SUBMITTED"
+        assert sub1_res.json()["status"] in ("SUBMITTED", "EVALUATED")
 
         # 3. Start Attempt 2 successfully
         att2_res = await client.post(
@@ -792,7 +792,7 @@ async def test_sequential_multiple_attempts_lifecycle(db_session: AsyncSession):
             headers={"Authorization": f"Bearer {student_token}"},
         )
         assert sub2_res.status_code == 200
-        assert sub2_res.json()["status"] == "SUBMITTED"
+        assert sub2_res.json()["status"] in ("SUBMITTED", "EVALUATED")
 
         # 5. Attempt 3 rejected (limit 2 reached)
         att3_res = await client.post(
