@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { BookOpen, LogOut, Home, GraduationCap } from "lucide-react";
+import { BookOpen, LogOut, Home, GraduationCap, FileQuestion, ClipboardCheck } from "lucide-react";
 
 export default function TeacherPortalLayout({
   children,
@@ -32,6 +32,8 @@ export default function TeacherPortalLayout({
     ur: {
       portalTitle: "اساتذہ پورٹل",
       assignedCourses: "نامزد کورسز",
+      questionBank: "بینکِ سوالات",
+      exams: "امتحانات و ٹیسٹ",
       home: "مرکزی صفحہ",
       logout: "لاگ آؤٹ",
       roleTeacher: "استاذِ اکیڈمی",
@@ -39,6 +41,8 @@ export default function TeacherPortalLayout({
     ar: {
       portalTitle: "بوابة المدرسين",
       assignedCourses: "الدورات المكلفة",
+      questionBank: "بنك الأسئلة",
+      exams: "الامتحانات والاختبارات",
       home: "الرئيسية",
       logout: "تسجيل الخروج",
       roleTeacher: "مدرس",
@@ -46,6 +50,8 @@ export default function TeacherPortalLayout({
     en: {
       portalTitle: "Faculty Portal",
       assignedCourses: "Assigned Courses",
+      questionBank: "Question Bank",
+      exams: "Examinations",
       home: "Main Site",
       logout: "Sign Out",
       roleTeacher: "Faculty",
@@ -83,17 +89,31 @@ export default function TeacherPortalLayout({
               </Link>
             </div>
 
-            <nav className="flex items-center gap-2 sm:gap-4">
+            <nav className="flex items-center gap-1.5 sm:gap-2 md:gap-3">
               <Link
                 href={`/${locale}/portal/teacher`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] bg-[#EAF2E7] hover:bg-[#DCE6D8] transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] hover:bg-[#EAF2E7] transition-colors"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>{navLabels.assignedCourses}</span>
+                <span className="hidden sm:inline">{navLabels.assignedCourses}</span>
+              </Link>
+              <Link
+                href={`/${locale}/portal/teacher/question-bank`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] hover:bg-[#EAF2E7] transition-colors"
+              >
+                <FileQuestion className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{navLabels.questionBank}</span>
+              </Link>
+              <Link
+                href={`/${locale}/portal/teacher/exams`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#0A5F42] hover:bg-[#EAF2E7] transition-colors"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{navLabels.exams}</span>
               </Link>
               <Link
                 href={`/${locale}`}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
               >
                 <Home className="w-3.5 h-3.5" />
                 <span>{navLabels.home}</span>
