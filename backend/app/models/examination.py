@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin, utc_now
@@ -339,6 +340,14 @@ class ExamAttempt(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("exam_id", "student_id", "attempt_number", name="uq_exam_student_attempt"),
+        Index(
+            "uq_exam_student_active_attempt",
+            "exam_id",
+            "student_id",
+            unique=True,
+            postgresql_where=text("status = 'IN_PROGRESS'"),
+            sqlite_where=text("status = 'IN_PROGRESS'"),
+        ),
         Index("ix_attempt_student_status", "student_id", "status"),
         Index("ix_attempt_exam_status", "exam_id", "status"),
     )

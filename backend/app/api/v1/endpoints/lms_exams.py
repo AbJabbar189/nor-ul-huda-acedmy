@@ -13,6 +13,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -1222,16 +1223,23 @@ async def start_exam_attempt(
     existing_attempts = res.scalars().all()
 
     # Check for active attempt
+    has_expired_updates = False
     for att in existing_attempts:
         if att.status == AttemptStatus.IN_PROGRESS.value:
             # Check if expired
             if now > ensure_utc(att.expires_at):
                 att.status = AttemptStatus.EXPIRED.value
+                has_expired_updates = True
             else:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="An examination attempt is already in progress. Please continue your active attempt.",
                 )
+
+    # If an active attempt was marked expired, commit it immediately so that
+    # subsequent checks (such as attempt limit) never roll back the expiration transition.
+    if has_expired_updates:
+        await db.commit()
 
     # Check attempt limit
     if exam.attempt_limit > 0 and len(existing_attempts) >= exam.attempt_limit:
@@ -1261,24 +1269,30 @@ async def start_exam_attempt(
         total_marks=exam.total_marks,
     )
     db.add(attempt)
-    await db.flush()
 
-    db.add(
-        AuditLog(
-            user_id=current_user.id,
-            action="EXAM_ATTEMPT_STARTED",
-            resource_type="exam_attempt",
-            resource_id=attempt.id,
-            payload=json.dumps({
-                "exam_id": exam.id,
-                "attempt_number": next_attempt_number,
-                "duration_minutes": exam.duration_minutes,
-            }),
+    try:
+        await db.flush()
+        db.add(
+            AuditLog(
+                user_id=current_user.id,
+                action="EXAM_ATTEMPT_STARTED",
+                resource_type="exam_attempt",
+                resource_id=attempt.id,
+                payload=json.dumps({
+                    "exam_id": exam.id,
+                    "attempt_number": next_attempt_number,
+                    "duration_minutes": exam.duration_minutes,
+                }),
+            )
         )
-    )
-
-    await db.commit()
-    await db.refresh(attempt)
+        await db.commit()
+        await db.refresh(attempt)
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An examination attempt is already in progress or a conflicting attempt was started. Please continue your active attempt.",
+        )
 
     return ExamAttemptStartResponse(
         id=attempt.id,

@@ -14,16 +14,21 @@ Covers all requirements of Stage 6.4.6.1:
 10. Exam Submission & Idempotency.
 11. Finance Manager RBAC Exclusion.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rbac import RoleEnum
 from app.main import app
 from app.models.enrollment import Enrollment, EnrollmentStatus
 from app.models.examination import (
+    AttemptStatus,
+    Exam,
+    ExamAttempt,
     ExamQuestion,
     QuestionType,
     StudentAnswer,
@@ -673,3 +678,541 @@ async def test_attempt_lifecycle_autosave_idempotency_and_limits(db_session: Asy
         )
         assert limit_res.status_code == 400
         assert "limit" in limit_res.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_sequential_multiple_attempts_lifecycle(db_session: AsyncSession):
+    """
+    Stage 6.4.6.1-B: Sequential Multiple Attempts Verification.
+    With attempt_limit = 2:
+    1. Start Attempt 1.
+    2. Submit Attempt 1.
+    3. Start Attempt 2 successfully (attempt_number = 2).
+    4. Submit Attempt 2.
+    5. Attempt to start Attempt 3 -> Rejected with 400 (limit reached).
+    """
+    admin_user, admin_token = await _create_test_user(
+        db_session, "exam_6461b_multi_admin@test.com", RoleEnum.SUPER_ADMIN
+    )
+    student, student_token = await _create_test_user(
+        db_session, "exam_6461b_multi_student@test.com", RoleEnum.STUDENT
+    )
+    course, _, _, _ = await _create_test_course_hierarchy(
+        db_session, "exam-6461b-multi-course", status="PUBLISHED"
+    )
+
+    enr = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status=EnrollmentStatus.ACTIVE.value,
+        enrolled_at=datetime.now(timezone.utc),
+    )
+    db_session.add(enr)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Bank & Question
+        b_res = await client.post(
+            "/api/v1/lms/admin/question-banks",
+            json={"title": "Multi Attempt Bank", "course_id": course.id},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        bank_id = b_res.json()["id"]
+
+        q_res = await client.post(
+            f"/api/v1/lms/admin/question-banks/{bank_id}/questions",
+            json={
+                "question_type": "SINGLE_CHOICE",
+                "question_text": "Sample Question",
+                "default_marks": 10.0,
+                "options": [
+                    {"option_text": "A", "is_correct": True, "display_order": 0},
+                    {"option_text": "B", "is_correct": False, "display_order": 1},
+                ],
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        q_id = q_res.json()["id"]
+
+        # Exam with attempt_limit = 2
+        e_res = await client.post(
+            "/api/v1/lms/admin/exams",
+            json={
+                "course_id": course.id,
+                "title": "Two Attempts Allowed Exam",
+                "duration_minutes": 30,
+                "attempt_limit": 2,
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        exam_id = e_res.json()["id"]
+
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/questions",
+            json={"question_id": q_id, "marks": 10.0, "display_order": 1},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/publish",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+
+        # 1. Start Attempt 1
+        att1_res = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert att1_res.status_code == 201
+        att1_data = att1_res.json()
+        assert att1_data["attempt_number"] == 1
+        assert att1_data["status"] == "IN_PROGRESS"
+
+        # 2. Submit Attempt 1
+        sub1_res = await client.post(
+            f"/api/v1/lms/student/attempts/{att1_data['id']}/submit",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert sub1_res.status_code == 200
+        assert sub1_res.json()["status"] == "SUBMITTED"
+
+        # 3. Start Attempt 2 successfully
+        att2_res = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert att2_res.status_code == 201
+        att2_data = att2_res.json()
+        assert att2_data["attempt_number"] == 2
+        assert att2_data["status"] == "IN_PROGRESS"
+
+        # 4. Submit Attempt 2
+        sub2_res = await client.post(
+            f"/api/v1/lms/student/attempts/{att2_data['id']}/submit",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert sub2_res.status_code == 200
+        assert sub2_res.json()["status"] == "SUBMITTED"
+
+        # 5. Attempt 3 rejected (limit 2 reached)
+        att3_res = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert att3_res.status_code == 400
+        assert "limit (2) reached" in att3_res.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_unlimited_attempts_configuration(db_session: AsyncSession):
+    """
+    Stage 6.4.6.1-B: Unlimited Attempts Verification.
+    With attempt_limit = 0:
+    1. Start and submit Attempt 1.
+    2. Start and submit Attempt 2.
+    3. Start Attempt 3 successfully (attempt_number = 3).
+    4. Confirm no limit rejection occurs.
+    """
+    admin_user, admin_token = await _create_test_user(
+        db_session, "exam_6461b_unlim_admin@test.com", RoleEnum.SUPER_ADMIN
+    )
+    student, student_token = await _create_test_user(
+        db_session, "exam_6461b_unlim_student@test.com", RoleEnum.STUDENT
+    )
+    course, _, _, _ = await _create_test_course_hierarchy(
+        db_session, "exam-6461b-unlim-course", status="PUBLISHED"
+    )
+
+    enr = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status=EnrollmentStatus.ACTIVE.value,
+        enrolled_at=datetime.now(timezone.utc),
+    )
+    db_session.add(enr)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Bank & Question
+        b_res = await client.post(
+            "/api/v1/lms/admin/question-banks",
+            json={"title": "Unlimited Bank", "course_id": course.id},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        bank_id = b_res.json()["id"]
+
+        q_res = await client.post(
+            f"/api/v1/lms/admin/question-banks/{bank_id}/questions",
+            json={
+                "question_type": "SINGLE_CHOICE",
+                "question_text": "Sample Question",
+                "default_marks": 5.0,
+                "options": [
+                    {"option_text": "A", "is_correct": True, "display_order": 0},
+                    {"option_text": "B", "is_correct": False, "display_order": 1},
+                ],
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        q_id = q_res.json()["id"]
+
+        # Exam with attempt_limit = 0 (Unlimited)
+        e_res = await client.post(
+            "/api/v1/lms/admin/exams",
+            json={
+                "course_id": course.id,
+                "title": "Unlimited Attempts Practice Exam",
+                "duration_minutes": 20,
+                "attempt_limit": 0,
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        exam_id = e_res.json()["id"]
+
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/questions",
+            json={"question_id": q_id, "marks": 5.0, "display_order": 1},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/publish",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+
+        # Attempt 1
+        a1 = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert a1.status_code == 201
+        assert a1.json()["attempt_number"] == 1
+        await client.post(
+            f"/api/v1/lms/student/attempts/{a1.json()['id']}/submit",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        # Attempt 2
+        a2 = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert a2.status_code == 201
+        assert a2.json()["attempt_number"] == 2
+        await client.post(
+            f"/api/v1/lms/student/attempts/{a2.json()['id']}/submit",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        # Attempt 3
+        a3 = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert a3.status_code == 201
+        assert a3.json()["attempt_number"] == 3
+
+
+@pytest.mark.asyncio
+async def test_expired_attempt_persistence_even_when_limit_blocks_new_attempt(db_session: AsyncSession):
+    """
+    Stage 6.4.6.1-B: Expired Attempt Persistence Fix Verification.
+    Create an expired IN_PROGRESS attempt.
+    With attempt_limit = 1, call start_exam_attempt:
+    1. Detects expiration.
+    2. Sets status to EXPIRED and commits it to database.
+    3. Attempt limit subsequently rejects with 400 Bad Request.
+    4. Verify directly in the database that the attempt status is EXPIRED (not reverted to IN_PROGRESS).
+    """
+    admin_user, admin_token = await _create_test_user(
+        db_session, "exam_6461b_exp_admin@test.com", RoleEnum.SUPER_ADMIN
+    )
+    student, student_token = await _create_test_user(
+        db_session, "exam_6461b_exp_student@test.com", RoleEnum.STUDENT
+    )
+    course, _, _, _ = await _create_test_course_hierarchy(
+        db_session, "exam-6461b-exp-course", status="PUBLISHED"
+    )
+
+    enr = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status=EnrollmentStatus.ACTIVE.value,
+        enrolled_at=datetime.now(timezone.utc),
+    )
+    db_session.add(enr)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Bank & Question
+        b_res = await client.post(
+            "/api/v1/lms/admin/question-banks",
+            json={"title": "Expiry Bank", "course_id": course.id},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        bank_id = b_res.json()["id"]
+
+        q_res = await client.post(
+            f"/api/v1/lms/admin/question-banks/{bank_id}/questions",
+            json={
+                "question_type": "SINGLE_CHOICE",
+                "question_text": "Sample Question",
+                "default_marks": 5.0,
+                "options": [
+                    {"option_text": "A", "is_correct": True, "display_order": 0},
+                    {"option_text": "B", "is_correct": False, "display_order": 1},
+                ],
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        q_id = q_res.json()["id"]
+
+        # Exam with attempt_limit = 1
+        e_res = await client.post(
+            "/api/v1/lms/admin/exams",
+            json={
+                "course_id": course.id,
+                "title": "Strict Single Attempt Expiry Exam",
+                "duration_minutes": 15,
+                "attempt_limit": 1,
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        exam_id = e_res.json()["id"]
+
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/questions",
+            json={"question_id": q_id, "marks": 5.0, "display_order": 1},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/publish",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+
+        # Start Attempt 1
+        start_res = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert start_res.status_code == 201
+        attempt_id = start_res.json()["id"]
+
+        # Simulate attempt expiring in the past
+        past_start = datetime.now(timezone.utc) - timedelta(hours=2)
+        past_expiry = datetime.now(timezone.utc) - timedelta(hours=1)
+        att_db = await db_session.get(ExamAttempt, attempt_id)
+        att_db.started_at = past_start
+        att_db.expires_at = past_expiry
+        att_db.status = AttemptStatus.IN_PROGRESS.value
+        await db_session.commit()
+
+        # Student calls start attempt again
+        # start_exam_attempt should detect that att_db is expired, persist EXPIRED to DB,
+        # and then reject because attempt_limit=1 has been reached (1 >= 1).
+        retry_res = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert retry_res.status_code == 400
+        assert "limit (1) reached" in retry_res.json()["detail"].lower()
+
+        # Query database to confirm EXPIRED status was permanently committed!
+        refreshed_q = await db_session.execute(
+            select(ExamAttempt).where(ExamAttempt.id == attempt_id)
+        )
+        refreshed_att = refreshed_q.scalar_one()
+        assert refreshed_att.status == AttemptStatus.EXPIRED.value, (
+            f"Expected status EXPIRED but found {refreshed_att.status} - transaction was improperly reverted!"
+        )
+
+
+@pytest.mark.asyncio
+async def test_active_attempt_partial_unique_index_database_enforcement(db_session: AsyncSession):
+    """
+    Stage 6.4.6.1-B: Database Partial Unique Index Enforcement.
+    Verify that uq_exam_student_active_attempt prevents two simultaneous
+    IN_PROGRESS attempts for the same (exam_id, student_id) directly at the database level.
+    """
+    student, _ = await _create_test_user(
+        db_session, "exam_6461b_idx_student@test.com", RoleEnum.STUDENT
+    )
+    course, _, _, _ = await _create_test_course_hierarchy(
+        db_session, "exam-6461b-idx-course", status="PUBLISHED"
+    )
+
+    now = datetime.now(timezone.utc)
+    exam = Exam(
+        course_id=course.id,
+        title="Index Test Exam",
+        duration_minutes=30,
+        total_marks=50.0,
+        passing_percentage=50.0,
+        attempt_limit=5,
+        created_by_user_id=student.id,
+    )
+    db_session.add(exam)
+    await db_session.flush()
+
+    # Insert Attempt 1 with status = IN_PROGRESS
+    att1 = ExamAttempt(
+        exam_id=exam.id,
+        student_id=student.id,
+        attempt_number=1,
+        status=AttemptStatus.IN_PROGRESS.value,
+        started_at=now,
+        expires_at=now + timedelta(minutes=30),
+        total_marks=50.0,
+    )
+    db_session.add(att1)
+    await db_session.flush()
+
+    # Attempt to insert Attempt 2 with status = IN_PROGRESS for the SAME student and exam
+    att2 = ExamAttempt(
+        exam_id=exam.id,
+        student_id=student.id,
+        attempt_number=2,
+        status=AttemptStatus.IN_PROGRESS.value,
+        started_at=now,
+        expires_at=now + timedelta(minutes=30),
+        total_marks=50.0,
+    )
+    db_session.add(att2)
+
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+
+    # Roll back the failed flush so session is clean
+    await db_session.rollback()
+
+    # Multiple SUBMITTED attempts for the same student and exam are permitted
+    sub1 = ExamAttempt(
+        exam_id=exam.id,
+        student_id=student.id,
+        attempt_number=1,
+        status=AttemptStatus.SUBMITTED.value,
+        started_at=now,
+        expires_at=now + timedelta(minutes=30),
+        submitted_at=now + timedelta(minutes=20),
+        total_marks=50.0,
+    )
+    sub2 = ExamAttempt(
+        exam_id=exam.id,
+        student_id=student.id,
+        attempt_number=2,
+        status=AttemptStatus.SUBMITTED.value,
+        started_at=now,
+        expires_at=now + timedelta(minutes=30),
+        submitted_at=now + timedelta(minutes=25),
+        total_marks=50.0,
+    )
+    db_session.add(sub1)
+    db_session.add(sub2)
+    await db_session.flush()
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_attempt_creation_integrity_error_handling(db_session: AsyncSession):
+    """
+    Stage 6.4.6.1-B: IntegrityError Handling & 409 Conflict Response.
+    Simulate a concurrent database constraint collision during attempt creation:
+    1. Triggers IntegrityError on db.flush().
+    2. Endpoint safely catches IntegrityError and executes rollback.
+    3. Returns structured HTTP 409 Conflict.
+    4. Does not leak raw database errors or SQL details.
+    5. Leaves database session usable.
+    """
+    admin_user, admin_token = await _create_test_user(
+        db_session, "exam_6461b_race_admin@test.com", RoleEnum.SUPER_ADMIN
+    )
+    student, student_token = await _create_test_user(
+        db_session, "exam_6461b_race_student@test.com", RoleEnum.STUDENT
+    )
+    course, _, _, _ = await _create_test_course_hierarchy(
+        db_session, "exam-6461b-race-course", status="PUBLISHED"
+    )
+
+    enr = Enrollment(
+        user_id=student.id,
+        course_id=course.id,
+        status=EnrollmentStatus.ACTIVE.value,
+        enrolled_at=datetime.now(timezone.utc),
+    )
+    db_session.add(enr)
+    await db_session.flush()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Bank, Question, Exam
+        b_res = await client.post(
+            "/api/v1/lms/admin/question-banks",
+            json={"title": "Race Bank", "course_id": course.id},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        bank_id = b_res.json()["id"]
+
+        q_res = await client.post(
+            f"/api/v1/lms/admin/question-banks/{bank_id}/questions",
+            json={
+                "question_type": "SINGLE_CHOICE",
+                "question_text": "Sample Question",
+                "default_marks": 5.0,
+                "options": [
+                    {"option_text": "A", "is_correct": True, "display_order": 0},
+                    {"option_text": "B", "is_correct": False, "display_order": 1},
+                ],
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        q_id = q_res.json()["id"]
+
+        e_res = await client.post(
+            "/api/v1/lms/admin/exams",
+            json={
+                "course_id": course.id,
+                "title": "Race Protection Exam",
+                "duration_minutes": 25,
+                "attempt_limit": 3,
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        exam_id = e_res.json()["id"]
+
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/questions",
+            json={"question_id": q_id, "marks": 5.0, "display_order": 1},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        await client.post(
+            f"/api/v1/lms/admin/exams/{exam_id}/publish",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+
+        # Patch db.flush to simulate a concurrent race condition raising IntegrityError
+        original_flush = db_session.flush
+
+        async def mocked_flush(*args, **kwargs):
+            raise IntegrityError("INSERT INTO exam_attempts ...", params={}, orig=Exception("UNIQUE constraint failed"))
+
+        with patch.object(db_session, "flush", side_effect=mocked_flush):
+            res = await client.post(
+                f"/api/v1/lms/student/exams/{exam_id}/attempts",
+                headers={"Authorization": f"Bearer {student_token}"},
+            )
+            # Must return 409 Conflict, not unhandled 500!
+            assert res.status_code == 409
+            detail = res.json()["detail"]
+            assert "already in progress" in detail or "conflicting" in detail
+            # Raw SQL must NOT be exposed
+            assert "INSERT INTO" not in detail
+            assert "UNIQUE constraint" not in detail
+
+        # Verify session is still usable after rollback
+        normal_res = await client.post(
+            f"/api/v1/lms/student/exams/{exam_id}/attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        assert normal_res.status_code == 201
+        assert normal_res.json()["attempt_number"] == 1
