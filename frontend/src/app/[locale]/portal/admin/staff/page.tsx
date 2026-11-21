@@ -150,7 +150,7 @@ export default function StaffManagementPage({
     setIsLoading(true);
     setError(null);
     try {
-      const data = await apiFetch<StaffUser[]>("/admin/staff");
+      const data = await apiFetch<StaffUser[]>("/api/v1/admin/staff");
       setStaffList(data);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -179,7 +179,7 @@ export default function StaffManagementPage({
 
     setIsSubmitting(true);
     try {
-      await apiFetch("/admin/staff", {
+      await apiFetch("/api/v1/admin/staff", {
         method: "POST",
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
