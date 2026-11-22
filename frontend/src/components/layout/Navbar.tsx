@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Dictionary, Locale } from "../../lib/types";
@@ -18,6 +18,24 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isAuthenticated } = useAuth();
+  const [currentPath, setCurrentPath] = useState<string>("");
+
+  useEffect(() => {
+    setCurrentPath(window.location.pathname);
+    const handleLocationChange = () => {
+      setCurrentPath(window.location.pathname);
+    };
+    window.addEventListener("popstate", handleLocationChange);
+    return () => window.removeEventListener("popstate", handleLocationChange);
+  }, []);
+
+  const isLinkActive = (href: string) => {
+    if (!currentPath) return false;
+    if (href === `/${locale}`) {
+      return currentPath === `/${locale}` || currentPath === `/${locale}/`;
+    }
+    return currentPath.startsWith(href);
+  };
 
   const isAdmin =
     user?.roles?.includes("SUPER_ADMIN") ||
@@ -43,6 +61,10 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
     : (locale === "en" ? "My Dashboard" : locale === "ar" ? "لوحة الطالب" : "طالب علم ڈیش بورڈ");
 
   const navLinks = [
+    {
+      label: dict.nav.home || (locale === "ur" ? "مرکزی صفحہ" : locale === "ar" ? "الرئيسية" : "Home"),
+      href: `/${locale}`,
+    },
     { label: dict.nav.courses, href: `/${locale}/courses` },
     { label: dict.nav.about, href: `/${locale}/about` },
     { label: dict.nav.teachers, href: `/${locale}/teachers` },
@@ -86,16 +108,26 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden xl:flex items-center gap-5" aria-label="Main Navigation">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="text-sm font-medium text-[#1C2921] hover:text-[#0A5F42] transition-colors py-1"
-              >
-                {link.label}
-              </Link>
-            ))}
+          <nav className="hidden xl:flex items-center gap-1.5" aria-label="Main Navigation">
+            {navLinks.map((link) => {
+              const active = isLinkActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`text-sm font-semibold transition-all px-3 py-1.5 rounded-lg relative ${
+                    active
+                      ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                      : "text-[#1C2921] hover:text-[#0A5F42] hover:bg-[#EAF2E7]/50"
+                  }`}
+                >
+                  {link.label}
+                  {active && (
+                    <span className="absolute bottom-0 inset-x-3 h-0.5 bg-[#008102] rounded-full" />
+                  )}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Right Action Island (Language Switcher, WhatsApp, Portal) */}
@@ -141,17 +173,24 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="xl:hidden border-b border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-md animate-in slide-in-from-top-2">
-          <nav className="flex flex-col gap-2 pb-4">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-lg text-base font-medium text-[#1C2921] hover:bg-[#EAF2E7] hover:text-[#0A5F42] transition-colors"
-              >
-                {link.label}
-              </Link>
-            ))}
+          <nav className="flex flex-col gap-1 pb-4">
+            {navLinks.map((link) => {
+              const active = isLinkActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-3 py-2.5 rounded-lg text-base transition-colors ${
+                    active
+                      ? "font-bold text-[#0A5F42] bg-[#EAF2E7]"
+                      : "font-medium text-[#1C2921] hover:bg-[#EAF2E7] hover:text-[#0A5F42]"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="flex flex-col gap-2 pt-2 border-t border-[#DCE6D8]">
             <Button

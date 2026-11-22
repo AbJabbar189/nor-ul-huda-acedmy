@@ -163,6 +163,19 @@ export interface Dictionary {
     studentPortal: string;
     whatsappConsult: string;
   };
+  statsSection?: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    stats: {
+      id: string;
+      targetNumber: number;
+      suffix: string;
+      label: string;
+      description: string;
+      icon: "students" | "courses" | "faculty" | "success" | "sessions";
+    }[];
+  };
   hero: {
     badge: string;
     heading: string;

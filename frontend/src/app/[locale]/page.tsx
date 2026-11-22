@@ -4,6 +4,7 @@ import { Locale } from "../../lib/types";
 import { dictionaries } from "../../content/translations";
 import { JsonLd } from "../../components/seo/JsonLd";
 import { HeroSection } from "../../components/home/HeroSection";
+import { StatsSection } from "../../components/home/StatsSection";
 import { CoursesSection } from "../../components/home/CoursesSection";
 import { AboutSection } from "../../components/home/AboutSection";
 import { MethodologySection } from "../../components/home/MethodologySection";
@@ -34,6 +35,7 @@ export default async function LocalizedHomePage({
     <>
       <JsonLd dict={dict} locale={currentLocale} />
       <HeroSection dict={dict} locale={currentLocale} />
+      <StatsSection dict={dict} locale={currentLocale} />
       <CoursesSection dict={dict} locale={currentLocale} />
       <AboutSection dict={dict} />
       <MethodologySection dict={dict} />

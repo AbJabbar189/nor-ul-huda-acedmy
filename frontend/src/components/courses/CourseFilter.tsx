@@ -114,16 +114,56 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
       // Discard stale responses if user triggered a newer request
       if (currentReqId !== requestIdRef.current) return;
 
-      setCourses(res.items || []);
-      setTotal(res.total || 0);
-      setTotalPages(Math.max(1, res.total_pages || 1));
+      let fetchedCourses = res.items || [];
+      if (
+        fetchedCourses.length === 0 &&
+        !debouncedSearch &&
+        selectedCategory === "ALL" &&
+        selectedLevel === "ALL"
+      ) {
+        // Fallback to official catalog from dict if LMS backend database courses are not published yet
+        const staticList: LmsCourseListItem[] = (dict.coursesSection?.courses || []).map((c) => ({
+          id: c.id,
+          slug: c.slug,
+          title: c.title,
+          short_description: c.description,
+          level: "Foundational",
+          duration_weeks: 12,
+          price_pkr: 0,
+          currency: "PKR",
+          modules_count: 4,
+          lessons_count: 24,
+          has_free_preview: true,
+          unlock_mode: "FREE",
+          available_locales: ["ur", "ar", "en"],
+          instructor_name:
+            locale === "ur"
+              ? "استاذ جھاد نعیم ھادی و اساتذہ نور الہدیٰ"
+              : locale === "ar"
+              ? "الأستاذ جهاد نعيم هادي وهيئة التدريس"
+              : "Ustadh Jihad Naeem Hadi & Faculty",
+          category: {
+            id: c.id,
+            slug: c.id,
+            title_ur: c.category,
+            title_ar: c.category,
+            title_en: c.category,
+            title: c.category,
+          },
+        }));
+        fetchedCourses = staticList;
+      }
+
+      setCourses(fetchedCourses);
+      setTotal(fetchedCourses.length);
+      setTotalPages(Math.max(1, Math.ceil(fetchedCourses.length / pageSize)));
 
       // Dynamically extract categories from returned course items
-      if (res.items && res.items.length > 0) {
+      if (fetchedCourses && fetchedCourses.length > 0) {
         setDiscoveredCategories((prev) => {
           const catMap = new Map<string, string>();
           prev.forEach((c) => catMap.set(c.slug, c.title));
-          res.items.forEach((item) => {
+          fetchedCourses.forEach((item) => {
             if (item.category && item.category.slug) {
               const catTitle =
                 locale === "ur"
