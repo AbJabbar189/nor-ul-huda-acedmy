@@ -261,12 +261,32 @@ export interface Dictionary {
     governanceTitle: string;
     governanceText: string;
     governanceNotice: string;
+    director?: {
+      badge: string;
+      name: string;
+      nameArabic?: string;
+      role: string;
+      title: string;
+      message: string;
+      credentials: string[];
+      imageAlt: string;
+    };
   };
   teachersPage: {
     badge: string;
     title: string;
     subtitle: string;
     honestyNotice: string; // Explains zero-fabrication policy
+    director?: {
+      badge: string;
+      name: string;
+      nameArabic?: string;
+      role: string;
+      title: string;
+      message: string;
+      credentials: string[];
+      imageAlt: string;
+    };
     criteriaTitle: string;
     criteriaSubtitle: string;
     criteriaList: {

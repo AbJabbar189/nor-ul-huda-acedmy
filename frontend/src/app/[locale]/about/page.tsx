@@ -8,7 +8,7 @@ import { dictionaries } from "../../../content/translations";
 import { Breadcrumbs } from "../../../components/ui/Breadcrumbs";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
-import { Shield, Target, Compass, BookOpen, AlertCircle, ArrowRight, ArrowLeft } from "lucide-react";
+import { Shield, Target, Compass, BookOpen, AlertCircle, ArrowRight, ArrowLeft, Quote, CheckCircle2 } from "lucide-react";
 
 export function generateStaticParams() {
   return [{ locale: "ur" }, { locale: "ar" }, { locale: "en" }];
@@ -91,6 +91,73 @@ export default async function AboutPage({
             </p>
           </div>
         </div>
+
+        {/* Founder & Director Profile Showcase */}
+        {t.director && (
+          <div className="card-zoom rounded-2xl border-2 border-[#DCE6D8] bg-white p-8 sm:p-10 mb-14 shadow-sm relative overflow-hidden">
+            <div className="relative flex flex-col lg:flex-row items-center lg:items-start gap-8 lg:gap-10">
+              {/* Founder Image Frame */}
+              <div className="shrink-0 flex flex-col items-center">
+                <div className="relative w-48 h-60 sm:w-56 sm:h-72 rounded-2xl overflow-hidden border-2 border-[#0A5F42]/20 shadow-md bg-[#F7FAF5] group">
+                  <Image
+                    src="/brand/founder.jpg"
+                    alt={t.director.imageAlt}
+                    fill
+                    className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                    priority
+                  />
+                </div>
+                <div className="mt-3 text-center">
+                  <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#EAF2E7] text-[#0A5F42] border border-[#68912B]/30">
+                    {t.director.badge}
+                  </span>
+                </div>
+              </div>
+
+              {/* Founder Content & Message */}
+              <div className="flex-1 text-center lg:text-start space-y-4">
+                <div className="border-b border-[#DCE6D8] pb-4">
+                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 mb-1">
+                    <h3 className="text-2xl sm:text-3xl font-extrabold text-[#0A5F42]">
+                      {t.director.name}
+                    </h3>
+                    {t.director.nameArabic && (
+                      <span className="text-lg font-amiri text-[#68912B]">
+                        ({t.director.nameArabic})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-[#4A5E52]">
+                    {t.director.role}
+                  </p>
+                </div>
+
+                {/* Director's Quote Message */}
+                <div className="relative p-5 sm:p-6 rounded-xl bg-[#F7FAF5] border border-[#DCE6D8]/80 text-start">
+                  <Quote className="w-8 h-8 text-[#68912B]/40 mb-2 rtl:scale-x-[-1]" />
+                  <p className="text-sm sm:text-base text-[#1C2921] leading-[2.2] font-medium">
+                    &ldquo;{t.director.message}&rdquo;
+                  </p>
+                </div>
+
+                {/* Credentials / Pillars Pills */}
+                {t.director.credentials && (
+                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
+                    {t.director.credentials.map((cred, i) => (
+                      <div
+                        key={i}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EAF2E7]/80 text-xs font-semibold text-[#0A5F42] border border-[#DCE6D8]"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#008102]" />
+                        <span>{cred}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Vision & Mission Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-14">
