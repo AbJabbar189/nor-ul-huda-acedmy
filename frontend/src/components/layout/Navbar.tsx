@@ -7,7 +7,20 @@ import { Dictionary, Locale } from "../../lib/types";
 import { siteConfig } from "../../lib/config";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Button } from "../ui/Button";
-import { Menu, X, MessageCircle, User } from "lucide-react";
+import {
+  Menu,
+  X,
+  MessageCircle,
+  User,
+  Home,
+  BookOpen,
+  Info,
+  GraduationCap,
+  FolderArchive,
+  FileText,
+  HelpCircle,
+  PhoneCall,
+} from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 
 interface NavbarProps {
@@ -64,14 +77,15 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
     {
       label: dict.nav.home || (locale === "ur" ? "مرکزی صفحہ" : locale === "ar" ? "الرئيسية" : "Home"),
       href: `/${locale}`,
+      icon: Home,
     },
-    { label: dict.nav.courses, href: `/${locale}/courses` },
-    { label: dict.nav.about, href: `/${locale}/about` },
-    { label: dict.nav.teachers, href: `/${locale}/teachers` },
-    { label: dict.nav.resources, href: `/${locale}/resources` },
-    { label: dict.nav.blog, href: `/${locale}/blog` },
-    { label: dict.nav.faq, href: `/${locale}/faq` },
-    { label: dict.nav.contact, href: `/${locale}/contact` },
+    { label: dict.nav.courses, href: `/${locale}/courses`, icon: BookOpen },
+    { label: dict.nav.about, href: `/${locale}/about`, icon: Info },
+    { label: dict.nav.teachers, href: `/${locale}/teachers`, icon: GraduationCap },
+    { label: dict.nav.resources, href: `/${locale}/resources`, icon: FolderArchive },
+    { label: dict.nav.blog, href: `/${locale}/blog`, icon: FileText },
+    { label: dict.nav.faq, href: `/${locale}/faq`, icon: HelpCircle },
+    { label: dict.nav.contact, href: `/${locale}/contact`, icon: PhoneCall },
   ];
 
   const whatsappHref = siteConfig.whatsappNumber
@@ -80,14 +94,14 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#DCE6D8] bg-[#F7FAF5]/95 backdrop-blur-md transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between min-h-[5.25rem] py-2">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between min-h-[4.75rem] sm:min-h-[5.25rem] py-2">
           {/* Logo & Academy Brand */}
           <Link
             href={`/${locale}`}
-            className="flex items-center gap-3.5 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-1"
+            className="flex items-center gap-2.5 sm:gap-3.5 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-1 min-w-0"
           >
-            <div className="relative w-12 h-12 rounded-full overflow-hidden border border-[#DCE6D8] bg-white shadow-xs shrink-0 flex items-center justify-center p-0.5">
+            <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-full overflow-hidden border border-[#DCE6D8] bg-white shadow-xs shrink-0 flex items-center justify-center p-0.5">
               <Image
                 src="/brand/logo.jpg"
                 alt="Noorul Huda Academy Official Logo"
@@ -97,8 +111,8 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                 priority
               />
             </div>
-            <div className="flex flex-col justify-center brand-text-container">
-              <span className="font-bold text-lg sm:text-xl text-[#0A5F42] brand-name leading-[1.8]">
+            <div className="flex flex-col justify-center brand-text-container min-w-0">
+              <span className="font-bold text-base sm:text-xl text-[#0A5F42] brand-name leading-[1.8] truncate max-w-[160px] xs:max-w-[220px] sm:max-w-none">
                 {dict.site.academyName}
               </span>
               <span className="text-xs text-[#4A5E52] hidden sm:block brand-tagline leading-[1.8]">
@@ -172,27 +186,37 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="xl:hidden border-b border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-md animate-in slide-in-from-top-2">
-          <nav className="flex flex-col gap-1 pb-4">
+        <div className="xl:hidden border-b border-[#DCE6D8] bg-[#F7FAF5]/98 backdrop-blur-md px-4 pt-4 pb-6 shadow-xl animate-in slide-in-from-top-2">
+          <nav className="flex flex-col gap-1.5 pb-4">
             {navLinks.map((link) => {
               const active = isLinkActive(link.href);
+              const Icon = link.icon;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`px-3 py-2.5 rounded-lg text-base transition-colors ${
+                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base transition-all ${
                     active
-                      ? "font-bold text-[#0A5F42] bg-[#EAF2E7]"
-                      : "font-medium text-[#1C2921] hover:bg-[#EAF2E7] hover:text-[#0A5F42]"
+                      ? "font-bold text-[#0A5F42] bg-[#EAF2E7] shadow-xs border border-[#68912B]/30"
+                      : "font-medium text-[#1C2921] hover:bg-[#EAF2E7]/70 hover:text-[#0A5F42]"
                   }`}
                 >
-                  {link.label}
+                  <span
+                    className={`p-1.5 rounded-lg shrink-0 ${
+                      active
+                        ? "bg-[#0A5F42] text-white"
+                        : "bg-white text-[#4A5E52] border border-[#DCE6D8]"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <span>{link.label}</span>
                 </Link>
               );
             })}
           </nav>
-          <div className="flex flex-col gap-2 pt-2 border-t border-[#DCE6D8]">
+          <div className="flex flex-col gap-2.5 pt-3 border-t border-[#DCE6D8]">
             <Button
               variant="whatsapp"
               size="md"

@@ -43,11 +43,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
             </p>
 
             {/* CTAs */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
               <Button
                 variant="primary"
                 size="lg"
                 href="#courses"
+                className="w-full sm:w-auto justify-center text-center shadow-xs"
                 icon={<ArrowIcon className="w-5 h-5 rtl:rotate-0" />}
               >
                 {dict.hero.exploreBtn}
@@ -58,6 +59,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
                 size="lg"
                 href={whatsappHref}
                 external={Boolean(siteConfig.whatsappNumber)}
+                className="w-full sm:w-auto justify-center text-center shadow-xs"
                 icon={<MessageCircle className="w-5 h-5" />}
               >
                 {dict.hero.whatsappBtn}
@@ -65,16 +67,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
             </div>
 
             {/* Trust Signals */}
-            <div className="pt-6 border-t border-[#DCE6D8] grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="flex items-center gap-2 text-sm font-medium text-[#1C2921]">
+            <div className="pt-6 border-t border-[#DCE6D8] grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#1C2921] bg-white/70 sm:bg-transparent p-2.5 sm:p-0 rounded-xl sm:rounded-none border border-[#DCE6D8]/60 sm:border-0 shadow-2xs sm:shadow-none">
                 <BookOpen className="w-4 h-4 text-[#008102] shrink-0" />
                 <span>{dict.hero.trustFeatures.feature1}</span>
               </div>
-              <div className="flex items-center gap-2 text-sm font-medium text-[#1C2921]">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#1C2921] bg-white/70 sm:bg-transparent p-2.5 sm:p-0 rounded-xl sm:rounded-none border border-[#DCE6D8]/60 sm:border-0 shadow-2xs sm:shadow-none">
                 <ShieldCheck className="w-4 h-4 text-[#0A5F42] shrink-0" />
                 <span>{dict.hero.trustFeatures.feature2}</span>
               </div>
-              <div className="flex items-center gap-2 text-sm font-medium text-[#1C2921]">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#1C2921] bg-white/70 sm:bg-transparent p-2.5 sm:p-0 rounded-xl sm:rounded-none border border-[#DCE6D8]/60 sm:border-0 shadow-2xs sm:shadow-none">
                 <Award className="w-4 h-4 text-[#68912B] shrink-0" />
                 <span>{dict.hero.trustFeatures.feature3}</span>
               </div>

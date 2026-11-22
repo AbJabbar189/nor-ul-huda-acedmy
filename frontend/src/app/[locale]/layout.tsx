@@ -6,6 +6,8 @@ import { dictionaries } from "../../content/translations";
 import { Navbar } from "../../components/layout/Navbar";
 import { Footer } from "../../components/layout/Footer";
 import { AuthProvider } from "../../lib/auth-context";
+import { siteConfig } from "../../lib/config";
+import { MessageCircle } from "lucide-react";
 
 export function generateStaticParams() {
   return [{ locale: "ur" }, { locale: "ar" }, { locale: "en" }];
@@ -104,6 +106,24 @@ export default async function LocaleLayout({
         <Navbar dict={dict} locale={currentLocale} />
         <main className="flex-1">{children}</main>
         <Footer dict={dict} locale={currentLocale} />
+
+        {/* Floating Quick WhatsApp Action Button */}
+        <a
+          href={
+            siteConfig.whatsappNumber
+              ? `https://wa.me/${siteConfig.whatsappNumber}?text=Assalamu%20Alaikum%20Noorul%20Huda%20Academy`
+              : `/${currentLocale}/contact`
+          }
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="WhatsApp Support"
+          className="fixed bottom-5 end-5 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white p-3.5 sm:px-4 sm:py-3 rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300"
+        >
+          <MessageCircle className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+          <span className="hidden sm:inline-block text-xs sm:text-sm font-bold">
+            {dict.nav.whatsappConsult}
+          </span>
+        </a>
       </div>
     </AuthProvider>
   );
