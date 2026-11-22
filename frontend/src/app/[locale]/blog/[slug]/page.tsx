@@ -18,16 +18,12 @@ interface ArticleDetailPageProps {
 
 export function generateStaticParams() {
   const locales: Locale[] = ["ur", "ar", "en"];
-  const slugs = [
-    "five-milestones-classical-arabic",
-    "why-sarf-is-the-mother-of-arabic",
-    "common-pitfalls-in-nahw",
-  ];
-
   const params: { locale: string; slug: string }[] = [];
+
   for (const locale of locales) {
-    for (const slug of slugs) {
-      params.push({ locale, slug });
+    const articles = dictionaries[locale]?.blogPage?.articles || [];
+    for (const article of articles) {
+      params.push({ locale, slug: article.slug });
     }
   }
   return params;
@@ -39,7 +35,24 @@ export async function generateMetadata({
   const { locale, slug } = await params;
   if (locale !== "ur" && locale !== "ar" && locale !== "en") return {};
   const dict = dictionaries[locale as Locale];
-  const article = dict.blogPage.articles.find((a) => a.slug === slug);
+  let article = dict.blogPage.articles.find((a) => a.slug === slug);
+  if (!article) {
+    try {
+      const res = await fetch(`http://127.0.0.1:8000/api/v1/articles/${slug}`);
+      if (res.ok) {
+        const data = await res.json();
+        article = {
+          slug: data.slug,
+          title: data.title,
+          category: data.category,
+          summary: data.summary,
+          readTime: data.read_time || "5 منٹ",
+          content: data.content || [],
+          isDraft: Boolean(data.is_draft),
+        };
+      }
+    } catch (e) {}
+  }
   if (!article) return {};
 
   return {
@@ -58,7 +71,26 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
   const isRtl = currentLocale === "ur" || currentLocale === "ar";
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
-  const article = t.articles.find((a) => a.slug === slug);
+  let article = t.articles.find((a) => a.slug === slug);
+  if (!article) {
+    try {
+      const res = await fetch(`http://127.0.0.1:8000/api/v1/articles/${slug}`, {
+        next: { revalidate: 10 },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        article = {
+          slug: data.slug,
+          title: data.title,
+          category: data.category,
+          summary: data.summary,
+          readTime: data.read_time || "5 منٹ",
+          content: data.content || [],
+          isDraft: Boolean(data.is_draft),
+        };
+      }
+    } catch (e) {}
+  }
   if (!article) notFound();
 
   // Schema.org Article (Zero invented author identities or publication dates)

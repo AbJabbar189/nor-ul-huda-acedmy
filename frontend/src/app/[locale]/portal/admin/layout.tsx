@@ -7,7 +7,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare, GraduationCap } from "lucide-react";
+import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare, GraduationCap, FileText } from "lucide-react";
 
 function AdminNavLinks({
   locale,
@@ -27,6 +27,7 @@ function AdminNavLinks({
     pathname === `/${locale}/portal/admin` ||
     pathname.startsWith(`/${locale}/portal/admin/reviews`);
   const isStaffActive = pathname.startsWith(`/${locale}/portal/admin/staff`);
+  const isArticlesActive = pathname.startsWith(`/${locale}/portal/admin/articles`);
   const isPaymentsActive = pathname.startsWith(`/${locale}/portal/admin/payments`);
   const isAccountsActive = pathname.startsWith(`/${locale}/portal/admin/payment-accounts`);
   const isInquiriesActive = pathname.startsWith(`/${locale}/portal/admin/inquiries`);
@@ -45,6 +46,18 @@ function AdminNavLinks({
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
             <span>{navLabels.reviewQueue}</span>
+          </Link>
+
+          <Link
+            href={`/${locale}/portal/admin/articles`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isArticlesActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>{navLabels.articles}</span>
           </Link>
 
           <Link
@@ -129,6 +142,7 @@ export default function AdminPortalLayout({
     ur: {
       portalTitle: "ایڈمن پورٹل",
       reviewQueue: "جائزہ قطار",
+      articles: "مقالات و مضامین",
       staff: "اساتذہ و عملہ",
       inquiries: "استفسارات و داخلہ",
       payments: "ادائیگیاں",
@@ -144,6 +158,7 @@ export default function AdminPortalLayout({
     ar: {
       portalTitle: "بوابة الإدارة",
       reviewQueue: "قائمة المراجعة",
+      articles: "المقالات والمضامين",
       staff: "المعلمون والموظفون",
       inquiries: "الاستفسارات والقبول",
       payments: "المدفوعات",
@@ -159,6 +174,7 @@ export default function AdminPortalLayout({
     en: {
       portalTitle: "Admin Portal",
       reviewQueue: "Review Queue",
+      articles: "Articles & Blog",
       staff: "Faculty & Staff",
       inquiries: "Inquiries & Leads",
       payments: "Payments",

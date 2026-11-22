@@ -40,6 +40,35 @@ export default async function BlogPage({
   const isRtl = currentLocale === "ur" || currentLocale === "ar";
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
+  // Load dynamic articles from backend API if available
+  let dynamicArticles: any[] = [];
+  try {
+    const res = await fetch(`http://127.0.0.1:8000/api/v1/articles?locale=${currentLocale}`, {
+      next: { revalidate: 10 },
+    });
+    if (res.ok) {
+      dynamicArticles = await res.json();
+    }
+  } catch (e) {
+    // offline / static fallback
+  }
+
+  // Combine static and dynamic articles
+  const allArticlesMap = new Map();
+  (t.articles || []).forEach((a) => allArticlesMap.set(a.slug, a));
+  dynamicArticles.forEach((a) => {
+    allArticlesMap.set(a.slug, {
+      slug: a.slug,
+      title: a.title,
+      category: a.category,
+      summary: a.summary,
+      readTime: a.read_time || a.readTime || "5 منٹ",
+      content: a.content || [],
+      isDraft: Boolean(a.is_draft),
+    });
+  });
+  const displayArticles = Array.from(allArticlesMap.values());
+
   return (
     <div className="py-8 sm:py-12 bg-[#F7FAF5]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -73,10 +102,10 @@ export default async function BlogPage({
 
         {/* Articles Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-14">
-          {t.articles.map((article) => (
+          {displayArticles.map((article: any) => (
             <article
               key={article.slug}
-              className="flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 sm:p-7 shadow-xs hover:shadow-md hover:border-[#0A5F42]/40 transition-all duration-300 relative group"
+              className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 sm:p-7 shadow-xs hover:shadow-md hover:border-[#0A5F42]/40 transition-all duration-300 relative group"
             >
               <div className="flex items-center justify-between gap-2 mb-4">
                 <Badge variant="olive" size="sm">
