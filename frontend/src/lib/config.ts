@@ -5,5 +5,5 @@ export const siteConfig = {
   officialEmail: process.env.NEXT_PUBLIC_OFFICIAL_EMAIL || "",
   officeHours: process.env.NEXT_PUBLIC_OFFICE_HOURS || "",
   responseCommitment: process.env.NEXT_PUBLIC_RESPONSE_COMMITMENT || "",
-  apiBaseUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
+  apiBaseUrl: process.env.NEXT_PUBLIC_API_URL || "",
 };

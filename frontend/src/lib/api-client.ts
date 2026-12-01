@@ -29,7 +29,7 @@ export async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "";
   const url = endpoint.startsWith("http")
     ? endpoint
     : `${baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
