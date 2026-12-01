@@ -86,10 +86,10 @@ export default async function BlogPage({
               {t.badge}
             </Badge>
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-[2.2] py-2">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-tight py-2">
             {t.title}
           </h1>
-          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.0] pt-2">
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed pt-2">
             {t.subtitle}
           </p>
         </div>
@@ -117,7 +117,7 @@ export default async function BlogPage({
                 </div>
               </div>
 
-              <h2 className="text-xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors my-2 leading-[2.0]">
+              <h2 className="text-xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors my-2 leading-snug">
                 <Link href={`/${currentLocale}/blog/${article.slug}`}>
                   {article.title}
                 </Link>

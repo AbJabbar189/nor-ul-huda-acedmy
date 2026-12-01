@@ -34,11 +34,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
               </Badge>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0A5F42] leading-[2.1] py-2">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0A5F42] leading-tight py-2">
               {dict.hero.heading}
             </h1>
 
-            <p className="text-base sm:text-lg text-[#1C2921]/80 max-w-2xl leading-[2.0] pt-1">
+            <p className="text-base sm:text-lg text-[#1C2921]/80 max-w-2xl leading-relaxed pt-1">
               {dict.hero.subheading}
             </p>
 

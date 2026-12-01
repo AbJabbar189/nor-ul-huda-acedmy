@@ -59,10 +59,10 @@ export default async function AboutPage({
               {t.badge}
             </Badge>
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-[2.3] py-2">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-tight py-2">
             {t.title}
           </h1>
-          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.2] pt-2 max-w-2xl mx-auto">
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed pt-2 max-w-2xl mx-auto">
             {t.subtitle}
           </p>
         </div>
@@ -135,7 +135,7 @@ export default async function AboutPage({
                 {/* Director's Quote Message */}
                 <div className="relative p-5 sm:p-6 rounded-xl bg-[#F7FAF5] border border-[#DCE6D8]/80 text-start">
                   <Quote className="w-8 h-8 text-[#68912B]/40 mb-2 rtl:scale-x-[-1]" />
-                  <p className="text-sm sm:text-base text-[#1C2921] leading-[2.2] font-medium">
+                  <p className="text-sm sm:text-base text-[#1C2921] leading-relaxed font-medium">
                     &ldquo;{t.director.message}&rdquo;
                   </p>
                 </div>

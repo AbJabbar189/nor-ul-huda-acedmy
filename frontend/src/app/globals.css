@@ -90,6 +90,11 @@ body {
 
 /* Brand header and logo typography separation */
 .brand-text-container {
+  row-gap: 0.125rem;
+}
+
+.font-urdu .brand-text-container,
+[dir="rtl"].font-urdu .brand-text-container {
   row-gap: 0.35rem;
 }
 
@@ -116,7 +121,18 @@ body {
 }
 
 [dir="rtl"] .font-arabic {
-  line-height: 1.85;
+  line-height: 1.8;
+}
+
+.font-arabic h1,
+.font-arabic h2,
+.font-arabic h3,
+.font-arabic h4 {
+  line-height: 1.5 !important;
+}
+
+.font-arabic p {
+  line-height: 1.85 !important;
 }
 
 [dir="ltr"] .font-english {

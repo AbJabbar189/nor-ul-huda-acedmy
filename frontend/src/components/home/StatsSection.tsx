@@ -122,11 +122,11 @@ export const StatsSection: React.FC<StatsSectionProps> = ({ dict, locale }) => {
             </Badge>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42] leading-[1.8] py-1">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42] leading-tight py-1">
             {statsData.title}
           </h2>
 
-          <p className="text-sm sm:text-base text-[#4A5E52] leading-[1.8] max-w-2xl mx-auto">
+          <p className="text-sm sm:text-base text-[#4A5E52] leading-relaxed max-w-2xl mx-auto">
             {statsData.subtitle}
           </p>
         </div>

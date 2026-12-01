@@ -48,10 +48,10 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict, locale }) 
               {dict.coursesSection.badge}
             </Badge>
           </div>
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42] leading-[2.1] py-2">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42] leading-tight py-2">
             {dict.coursesSection.title}
           </h2>
-          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.0] pt-1">
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed pt-1">
             {dict.coursesSection.description}
           </p>
 

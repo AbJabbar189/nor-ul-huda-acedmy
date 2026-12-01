@@ -152,7 +152,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
           {/* Article Body */}
           <div className="space-y-6 text-base text-[#1C2921] leading-relaxed">
             {article.content.map((paragraph, idx) => (
-              <p key={idx} className="leading-loose">
+              <p key={idx} className="leading-relaxed">
                 {paragraph}
               </p>
             ))}

@@ -59,10 +59,10 @@ export default async function TeachersPage({
               {t.badge}
             </Badge>
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-[2.2] py-2">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0A5F42] leading-tight py-2">
             {t.title}
           </h1>
-          <p className="text-base sm:text-lg text-[#4A5E52] leading-[2.0] pt-2">
+          <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed pt-2">
             {t.subtitle}
           </p>
         </div>
@@ -109,7 +109,7 @@ export default async function TeachersPage({
 
                 <div className="p-4 sm:p-5 rounded-xl bg-[#F7FAF5] border border-[#DCE6D8]/80 text-start">
                   <Quote className="w-6 h-6 text-[#68912B]/40 mb-1.5 rtl:scale-x-[-1]" />
-                  <p className="text-sm sm:text-base text-[#1C2921] leading-[2.1] font-medium">
+                  <p className="text-sm sm:text-base text-[#1C2921] leading-relaxed font-medium">
                     &ldquo;{t.director.message}&rdquo;
                   </p>
                 </div>
