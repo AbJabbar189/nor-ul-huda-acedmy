@@ -65,10 +65,14 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
     }
   }, []);
 
-  // Mouse hover reveal/hide behavior after a tab click
+  // Mouse hover reveal/hide behavior on desktop screens after a tab click
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!autoHideActiveRef.current) return;
+      if (typeof window !== "undefined" && window.innerWidth < 1280) {
+        setIsHeaderHidden(false);
+        return;
+      }
 
       const now = Date.now();
       if (e.clientY > 110) {
@@ -90,15 +94,38 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
     return () => window.removeEventListener("mousemove", handleMouseMove);
   }, []);
 
+  // Ensure mobile viewports always keep the sticky header visible
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth < 1280) {
+        autoHideActiveRef.current = false;
+        setIsHeaderHidden(false);
+        setHasAutoHiddenOnce(false);
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
   const handleTabClick = (href: string) => {
     setCurrentPath(href);
     setMobileMenuOpen(false);
-    autoHideActiveRef.current = true;
-    hideCooldownUntilRef.current = Date.now() + 700;
-    movedBelowAfterClickRef.current = false;
-    isHoveringHeaderRef.current = false;
-    setHasAutoHiddenOnce(true);
-    setIsHeaderHidden(true);
+
+    // Auto-hide only on desktop mouse viewports (>= 1280px with fine pointer);
+    // mobile/tablet viewports keep the top bar & menu button accessible at all times.
+    const isDesktopMouse =
+      typeof window !== "undefined" &&
+      window.innerWidth >= 1280 &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    if (isDesktopMouse) {
+      autoHideActiveRef.current = true;
+      hideCooldownUntilRef.current = Date.now() + 700;
+      movedBelowAfterClickRef.current = false;
+      isHoveringHeaderRef.current = false;
+      setHasAutoHiddenOnce(true);
+      setIsHeaderHidden(true);
+    }
   };
 
   const isLinkActive = (href: string) => {
@@ -157,7 +184,7 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
         <ActivePathSync onPathChange={setCurrentPath} />
       </Suspense>
 
-      {/* Top invisible hover zone to summon navbar when hidden */}
+      {/* Top invisible hover zone to summon navbar when hidden on desktop */}
       {isHeaderHidden && (
         <div
           aria-hidden="true"
@@ -170,28 +197,21 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
         />
       )}
 
-      {/* Subtle mobile/touch button to reveal menu when header is auto-hidden */}
-      {isHeaderHidden && (
-        <button
-          type="button"
-          onClick={() => {
-            setIsHeaderHidden(false);
-            setMobileMenuOpen(true);
-          }}
-          aria-label="Show navigation menu"
-          className="fixed top-3 end-3 z-50 xl:hidden flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#0A5F42]/90 text-white shadow-lg backdrop-blur-md text-xs font-semibold hover:bg-[#0A5F42] transition-all"
-        >
-          <Menu className="w-4 h-4" />
-          <span>{locale === "ur" ? "مینیو" : locale === "ar" ? "القائمة" : "Menu"}</span>
-        </button>
-      )}
-
-      {/* Spacer prevents layout jump on initial load, collapses cleanly once auto-hide activates */}
+      {/* Spacer prevents layout jump on initial load, collapses cleanly once desktop auto-hide activates */}
       <div
         className={`transition-all duration-300 ${
-          hasAutoHiddenOnce ? "h-0" : "h-[4.75rem] sm:h-[5.25rem]"
+          hasAutoHiddenOnce ? "h-[4.5rem] xl:h-0" : "h-[4.5rem] sm:h-[5.25rem]"
         }`}
       />
+
+      {/* Backdrop overlay when mobile menu is open */}
+      {mobileMenuOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-black/35 backdrop-blur-[1px] xl:hidden"
+        />
+      )}
 
       <header
         onMouseEnter={() => {
@@ -202,19 +222,19 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
         }}
         className={`fixed top-0 inset-x-0 z-40 w-full border-b border-[#DCE6D8] bg-[#F7FAF5]/95 backdrop-blur-md transition-all duration-300 ${
           isHeaderHidden
-            ? "-translate-y-full opacity-0 pointer-events-none"
+            ? "xl:-translate-y-full xl:opacity-0 xl:pointer-events-none"
             : "translate-y-0 opacity-100 shadow-xs"
         }`}
       >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-2 min-h-[4.75rem] sm:min-h-[5.25rem] py-2">
+          <div className="flex items-center justify-between gap-2 min-h-[4.5rem] sm:min-h-[5.25rem] py-2">
             {/* Logo & Academy Brand */}
             <Link
               href={`/${locale}`}
               onClick={() => handleTabClick(`/${locale}`)}
-              className="flex items-center gap-2.5 sm:gap-3 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-1 shrink-0"
+              className="flex items-center gap-2 sm:gap-3 group focus:outline-none focus:ring-2 focus:ring-[#0A5F42] rounded-lg p-0.5 sm:p-1 min-w-0 flex-1 xl:flex-initial xl:shrink-0"
             >
-              <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full overflow-hidden border border-[#DCE6D8] bg-white shadow-xs shrink-0 flex items-center justify-center p-0.5">
+              <div className="relative w-9 h-9 sm:w-11 sm:h-11 rounded-full overflow-hidden border border-[#DCE6D8] bg-white shadow-xs shrink-0 flex items-center justify-center p-0.5">
                 <Image
                   src="/brand/logo.jpg"
                   alt="Noorul Huda Academy Official Logo"
@@ -225,7 +245,7 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                 />
               </div>
               <div className="flex flex-col justify-center brand-text-container min-w-0">
-                <span className="font-bold text-base sm:text-lg text-[#0A5F42] brand-name leading-snug whitespace-nowrap">
+                <span className="font-bold text-[15px] sm:text-lg text-[#0A5F42] brand-name leading-snug truncate sm:overflow-visible sm:whitespace-nowrap">
                   {dict.site.academyName}
                 </span>
                 <span className="text-[11px] text-[#4A5E52] hidden 2xl:block brand-tagline leading-snug max-w-[230px] truncate">
@@ -258,8 +278,8 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
               })}
             </nav>
 
-            {/* Right Action Island (Language Switcher, WhatsApp, Portal) */}
-            <div className="hidden md:flex items-center gap-2 shrink-0">
+            {/* Desktop Right Action Island (Language Switcher, WhatsApp, Portal) */}
+            <div className="hidden xl:flex items-center gap-2 shrink-0">
               <LanguageSwitcher currentLocale={locale} />
 
               <Button
@@ -282,26 +302,35 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
               </Button>
             </div>
 
-            {/* Mobile Menu & Language Toggle */}
-            <div className="flex items-center gap-2 xl:hidden">
+            {/* Mobile & Tablet Controls: Language Switcher + Prominent Menu Button */}
+            <div className="flex items-center gap-1.5 sm:gap-2 xl:hidden shrink-0">
               <LanguageSwitcher currentLocale={locale} />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-lg text-[#1C2921] hover:bg-[#EAF2E7] focus:outline-none focus:ring-2 focus:ring-[#0A5F42]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:p-2 rounded-lg bg-[#EAF2E7] border border-[#0A5F42]/25 text-[#0A5F42] hover:bg-[#DCEBD6] focus:outline-none focus:ring-2 focus:ring-[#0A5F42] shrink-0 transition-colors"
                 aria-expanded={mobileMenuOpen}
                 aria-label="Toggle navigation menu"
               >
-                {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+                {mobileMenuOpen ? (
+                  <X className="w-5 h-5 sm:w-6 sm:h-6" />
+                ) : (
+                  <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
+                )}
+                <span className="text-xs font-bold sm:hidden">
+                  {mobileMenuOpen
+                    ? (locale === "ur" ? "بند" : locale === "ar" ? "إغلاق" : "Close")
+                    : (locale === "ur" ? "مینیو" : locale === "ar" ? "القائمة" : "Menu")}
+                </span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile & Tablet Drawer */}
         {mobileMenuOpen && (
-          <div className="xl:hidden border-b border-[#DCE6D8] bg-[#F7FAF5]/98 backdrop-blur-md px-4 pt-4 pb-6 shadow-xl animate-in slide-in-from-top-2">
-            <nav className="flex flex-col gap-1.5 pb-4">
+          <div className="xl:hidden border-t border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-2xl max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain">
+            <nav className="flex flex-col gap-1.5 pb-4" aria-label="Mobile Navigation">
               {navLinks.map((link) => {
                 const active = isLinkActive(link.href);
                 const Icon = link.icon;
@@ -310,7 +339,7 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                     key={link.href}
                     href={link.href}
                     onClick={() => handleTabClick(link.href)}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base transition-all ${
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm sm:text-base transition-all ${
                       active
                         ? "font-bold text-[#0A5F42] bg-[#EAF2E7] shadow-xs border border-[#68912B]/30"
                         : "font-medium text-[#1C2921] hover:bg-[#EAF2E7]/70 hover:text-[#0A5F42]"

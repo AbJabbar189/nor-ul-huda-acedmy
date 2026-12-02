@@ -57,14 +57,14 @@ const LanguageSwitcherInner: React.FC<LanguageSwitcherProps> = ({ currentLocale 
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DCE6D8] bg-white text-[#1C2921] hover:bg-[#EAF2E7] transition-colors text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#0A5F42]"
+        className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-[#DCE6D8] bg-white text-[#1C2921] hover:bg-[#EAF2E7] transition-colors text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#0A5F42] shrink-0"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label="Select language"
       >
-        <Globe className="w-4 h-4 text-[#0A5F42] shrink-0" />
+        <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0A5F42] shrink-0" />
         <span className="font-semibold">{currentLang.nativeName}</span>
-        <ChevronDown className={`w-3.5 h-3.5 text-[#4A5E52] transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        <ChevronDown className={`w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#4A5E52] transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       {isOpen && (
