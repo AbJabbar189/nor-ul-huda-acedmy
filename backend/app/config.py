@@ -25,6 +25,18 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:3000"]
 
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_database_url(cls, v: Union[str, None]) -> str:
+        if not v:
+            return "sqlite+aiosqlite:///./noorulhuda.db"
+        url = str(v).strip()
+        if url.startswith("postgres://"):
+            return "postgresql+asyncpg://" + url[len("postgres://"):]
+        if url.startswith("postgresql://") and "+asyncpg" not in url:
+            return "postgresql+asyncpg://" + url[len("postgresql://"):]
+        return url
+
     @field_validator("APP_ENV", mode="before")
     @classmethod
     def validate_and_normalize_app_env(cls, v: Union[str, None]) -> str:

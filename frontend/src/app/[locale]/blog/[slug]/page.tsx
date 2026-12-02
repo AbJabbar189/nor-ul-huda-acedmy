@@ -36,9 +36,13 @@ export async function generateMetadata({
   if (locale !== "ur" && locale !== "ar" && locale !== "en") return {};
   const dict = dictionaries[locale as Locale];
   let article = dict.blogPage.articles.find((a) => a.slug === slug);
+  const backendBase =
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000";
   if (!article) {
     try {
-      const res = await fetch(`http://127.0.0.1:8000/api/v1/articles/${slug}`);
+      const res = await fetch(`${backendBase}/api/v1/articles/${slug}`);
       if (res.ok) {
         const data = await res.json();
         article = {
@@ -72,9 +76,13 @@ export default async function ArticleDetailPage({ params }: ArticleDetailPagePro
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
   let article = t.articles.find((a) => a.slug === slug);
+  const backendBase =
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000";
   if (!article) {
     try {
-      const res = await fetch(`http://127.0.0.1:8000/api/v1/articles/${slug}`, {
+      const res = await fetch(`${backendBase}/api/v1/articles/${slug}`, {
         next: { revalidate: 10 },
       });
       if (res.ok) {

@@ -75,7 +75,7 @@ export const AdminPaymentDetailModal: React.FC<AdminPaymentDetailModalProps> = (
       setReceiptError(null);
       setReceiptUrl(null);
 
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "";
       const endpoint = `${baseUrl}/api/v1/lms/admin/payments/${encodeURIComponent(payment.id)}/receipt`;
 
       fetch(endpoint, {

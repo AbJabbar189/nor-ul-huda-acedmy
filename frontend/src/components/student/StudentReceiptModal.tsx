@@ -39,7 +39,7 @@ export function StudentReceiptModal({
       setReceiptUrl(null);
       setIsZoomed(false);
 
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "";
       const endpoint = `${baseUrl}/api/v1/lms/student/payments/${encodeURIComponent(paymentId)}/receipt`;
 
       fetch(endpoint, {

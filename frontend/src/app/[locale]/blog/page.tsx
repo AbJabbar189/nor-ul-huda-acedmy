@@ -42,8 +42,12 @@ export default async function BlogPage({
 
   // Load dynamic articles from backend API if available
   let dynamicArticles: any[] = [];
+  const backendBase =
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000";
   try {
-    const res = await fetch(`http://127.0.0.1:8000/api/v1/articles?locale=${currentLocale}`, {
+    const res = await fetch(`${backendBase}/api/v1/articles?locale=${currentLocale}`, {
       next: { revalidate: 10 },
     });
     if (res.ok) {
