@@ -168,7 +168,6 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
     { label: dict.nav.courses, href: `/${locale}/courses`, icon: BookOpen },
     { label: dict.nav.about, href: `/${locale}/about`, icon: Info },
     { label: dict.nav.teachers, href: `/${locale}/teachers`, icon: GraduationCap },
-    { label: dict.nav.resources, href: `/${locale}/resources`, icon: FolderArchive },
     { label: dict.nav.blog, href: `/${locale}/blog`, icon: FileText },
     { label: dict.nav.faq, href: `/${locale}/faq`, icon: HelpCircle },
     { label: dict.nav.contact, href: `/${locale}/contact`, icon: PhoneCall },

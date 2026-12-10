@@ -188,40 +188,6 @@ export default async function AboutPage({
           </div>
         </div>
 
-        {/* Pedagogical Philosophy (Strictly marked as proposed concepts pending approval) */}
-        <div className="mb-14">
-          <div className="text-center max-w-2xl mx-auto mb-6">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#0A5F42] mb-3">
-              {t.philosophyTitle}
-            </h2>
-            <div className="p-3.5 rounded-xl bg-[#EAF2E7]/80 border border-[#DCE6D8] flex items-center justify-center gap-2 text-xs sm:text-sm text-[#4A5E52]">
-              <AlertCircle className="w-4 h-4 text-[#68912B] shrink-0" />
-              <span>{t.philosophyNotice}</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {t.pillars.map((pillar, idx) => (
-              <div
-                key={idx}
-                className="card-zoom rounded-xl border border-[#DCE6D8] bg-white p-6 shadow-xs flex flex-col justify-between"
-              >
-                <div>
-                  <div className="inline-block px-2 py-0.5 rounded-sm bg-[#EAF2E7] text-[10px] font-semibold text-[#0A5F42] mb-3">
-                    {pillar.status}
-                  </div>
-                  <h4 className="font-bold text-base text-[#1C2921] mb-2">
-                    {pillar.title}
-                  </h4>
-                  <p className="text-xs sm:text-sm text-[#4A5E52] leading-relaxed">
-                    {pillar.description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* Governance & Accountability */}
         <div className="card-zoom rounded-2xl border border-[#DCE6D8] bg-white p-8 sm:p-10 mb-14 shadow-xs">
           <div className="flex items-center gap-3 mb-4">

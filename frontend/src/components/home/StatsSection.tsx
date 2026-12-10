@@ -99,7 +99,11 @@ export const StatsSection: React.FC<StatsSectionProps> = ({ dict, locale }) => {
     return () => observer.disconnect();
   }, []);
 
-  if (!statsData || !statsData.stats || statsData.stats.length === 0) {
+  const visibleStats = (statsData?.stats || []).filter(
+    (s) => s.id !== "success" && s.id !== "sessions"
+  );
+
+  if (!statsData || visibleStats.length === 0) {
     return null;
   }
 
@@ -132,17 +136,14 @@ export const StatsSection: React.FC<StatsSectionProps> = ({ dict, locale }) => {
         </div>
 
         {/* Stats Cards Grid with card-zoom effect */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-6">
-          {statsData.stats.map((stat, idx) => {
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 max-w-5xl mx-auto">
+          {visibleStats.map((stat) => {
             const IconComponent = iconMap[stat.icon] || Award;
-            const isLastOnMobile = idx === 4;
 
             return (
               <div
                 key={stat.id}
-                className={`card-zoom relative flex flex-col justify-between p-4 sm:p-6 rounded-2xl bg-white border border-[#DCE6D8] shadow-xs hover:border-[#0A5F42]/40 hover:shadow-md transition-all duration-300 group ${
-                  isLastOnMobile ? "col-span-2 lg:col-span-1" : "col-span-1"
-                }`}
+                className="card-zoom relative flex flex-col justify-between p-5 sm:p-6 rounded-2xl bg-white border border-[#DCE6D8] shadow-xs hover:border-[#0A5F42]/40 hover:shadow-md transition-all duration-300 group"
               >
                 {/* Top: Icon Badge */}
                 <div className="flex items-center justify-between mb-3 sm:mb-4">

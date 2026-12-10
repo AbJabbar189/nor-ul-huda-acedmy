@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -26,15 +26,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function BlogPage({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
-  const { locale } = await params;
-  if (locale !== "ur" && locale !== "ar" && locale !== "en") notFound();
-
-  const currentLocale = locale as Locale;
+async function ArticlesGrid({ currentLocale }: { currentLocale: Locale }) {
   const dict = dictionaries[currentLocale];
   const t = dict.blogPage;
   const isRtl = currentLocale === "ur" || currentLocale === "ar";
@@ -74,6 +66,60 @@ export default async function BlogPage({
   const displayArticles = Array.from(allArticlesMap.values());
 
   return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-14">
+      {displayArticles.map((article: any) => (
+        <article
+          key={article.slug}
+          className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 sm:p-7 shadow-xs hover:shadow-md hover:border-[#0A5F42]/40 transition-all duration-300 relative group"
+        >
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <Badge variant="olive" size="sm">
+              {article.category}
+            </Badge>
+            <div className="flex items-center gap-1.5 text-xs text-[#4A5E52]">
+              <Clock className="w-3.5 h-3.5 text-[#68912B]" />
+              <span>{article.readTime}</span>
+            </div>
+          </div>
+
+          <h2 className="text-xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors my-2 leading-snug">
+            <Link href={`/${currentLocale}/blog/${article.slug}`}>
+              {article.title}
+            </Link>
+          </h2>
+
+          <p className="text-sm text-[#4A5E52] leading-relaxed mb-6 grow">
+            {article.summary}
+          </p>
+
+          <div className="pt-4 border-t border-[#DCE6D8] flex items-center justify-between">
+            <Link
+              href={`/${currentLocale}/blog/${article.slug}`}
+              className="text-sm font-bold text-[#0A5F42] hover:text-[#008102] flex items-center gap-1.5 transition-colors focus:outline-hidden focus:ring-1 focus:ring-[#0A5F42] rounded-sm py-1"
+            >
+              <span>{t.readMoreBtn}</span>
+              <ArrowIcon className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export default async function BlogPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (locale !== "ur" && locale !== "ar" && locale !== "en") notFound();
+
+  const currentLocale = locale as Locale;
+  const dict = dictionaries[currentLocale];
+  const t = dict.blogPage;
+
+  return (
     <div className="py-8 sm:py-12 bg-[#F7FAF5]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumbs */}
@@ -105,44 +151,9 @@ export default async function BlogPage({
         </div>
 
         {/* Articles Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-14">
-          {displayArticles.map((article: any) => (
-            <article
-              key={article.slug}
-              className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 sm:p-7 shadow-xs hover:shadow-md hover:border-[#0A5F42]/40 transition-all duration-300 relative group"
-            >
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <Badge variant="olive" size="sm">
-                  {article.category}
-                </Badge>
-                <div className="flex items-center gap-1.5 text-xs text-[#4A5E52]">
-                  <Clock className="w-3.5 h-3.5 text-[#68912B]" />
-                  <span>{article.readTime}</span>
-                </div>
-              </div>
-
-              <h2 className="text-xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors my-2 leading-snug">
-                <Link href={`/${currentLocale}/blog/${article.slug}`}>
-                  {article.title}
-                </Link>
-              </h2>
-
-              <p className="text-sm text-[#4A5E52] leading-relaxed mb-6 grow">
-                {article.summary}
-              </p>
-
-              <div className="pt-4 border-t border-[#DCE6D8] flex items-center justify-between">
-                <Link
-                  href={`/${currentLocale}/blog/${article.slug}`}
-                  className="text-sm font-bold text-[#0A5F42] hover:text-[#008102] flex items-center gap-1.5 transition-colors focus:outline-hidden focus:ring-1 focus:ring-[#0A5F42] rounded-sm py-1"
-                >
-                  <span>{t.readMoreBtn}</span>
-                  <ArrowIcon className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
+        <Suspense fallback={<div className="h-48" />}>
+          <ArticlesGrid currentLocale={currentLocale} />
+        </Suspense>
       </div>
     </div>
   );

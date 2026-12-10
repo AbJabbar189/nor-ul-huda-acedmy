@@ -1,7 +1,7 @@
 import React from "react";
 import { Dictionary } from "../../lib/types";
 import { Button } from "../ui/Button";
-import { MessageCircle, Clock, CheckCircle2 } from "lucide-react";
+import { MessageCircle, Clock, CheckCircle2, Sparkles } from "lucide-react";
 
 interface WhatsAppCtaSectionProps {
   dict: Dictionary;
@@ -9,47 +9,60 @@ interface WhatsAppCtaSectionProps {
 
 export const WhatsAppCtaSection: React.FC<WhatsAppCtaSectionProps> = ({ dict }) => {
   return (
-    <section id="contact" className="py-16 md:py-24 bg-white">
+    <section id="contact" className="py-16 md:py-24 bg-[#F7FAF5]/60">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl bg-gradient-to-br from-[#0A5F42] to-[#084c35] text-white p-8 sm:p-12 shadow-lg relative overflow-hidden">
-          {/* Subtle Decorative Pattern */}
-          <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none" />
+        <div className="relative rounded-3xl bg-white border border-[#DCE6D8] shadow-xl shadow-[#0A5F42]/5 overflow-hidden">
+          {/* Top Emerald Accent Bar */}
+          <div className="h-1.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#68912B] to-[#0A5F42]" />
 
-          <div className="relative space-y-6 text-center max-w-2xl mx-auto">
-            <div className="w-16 h-16 rounded-full bg-white/10 mx-auto flex items-center justify-center backdrop-blur-xs text-[#EAF2E7]">
-              <MessageCircle className="w-8 h-8" />
+          {/* Soft Ambient Glow */}
+          <div className="absolute -top-24 -end-24 w-72 h-72 rounded-full bg-[#EAF2E7] blur-3xl opacity-80 pointer-events-none" />
+          <div className="absolute -bottom-24 -start-24 w-72 h-72 rounded-full bg-[#0A5F42]/5 blur-3xl pointer-events-none" />
+
+          <div className="relative px-6 py-10 sm:px-12 sm:py-14 text-center max-w-2xl mx-auto space-y-6">
+            {/* Icon Badge */}
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#EAF2E7] border border-[#68912B]/25 text-[#0A5F42] shadow-xs">
+              <MessageCircle className="w-7 h-7" />
             </div>
 
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white leading-tight">
+            {/* Heading */}
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42] leading-snug py-1">
               {dict.ctaSection.title}
             </h2>
 
-            <p className="text-base sm:text-lg text-white/90 leading-relaxed">
+            {/* Description */}
+            <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed">
               {dict.ctaSection.description}
             </p>
 
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
+            {/* Primary CTA Button */}
+            <div className="pt-2 flex justify-center">
               <Button
                 variant="whatsapp"
                 size="lg"
                 href="https://wa.me/?text=Assalam-o-Alaikum%2C%20I%20would%20like%20to%20inquire%20about%20Noorul%20Huda%20Academy%20courses."
                 external
                 icon={<MessageCircle className="w-5 h-5" />}
-                className="w-full sm:w-auto shadow-md"
+                className="w-full sm:w-auto px-8 shadow-md hover:shadow-lg transition-shadow"
               >
                 {dict.ctaSection.whatsappButton}
               </Button>
             </div>
 
-            <div className="pt-4 flex flex-wrap items-center justify-center gap-4 text-xs text-white/80">
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
+            {/* Clean Trust Pills */}
+            <div className="pt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-[#4A5E52]">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7FAF5] border border-[#DCE6D8]">
+                <Clock className="w-3.5 h-3.5 text-[#0A5F42]" />
                 <span>{dict.ctaSection.quickNotice}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>مشاورت برائے داخلہ / Admission Guidance</span>
-              </div>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7FAF5] border border-[#DCE6D8]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#008102]" />
+                <span>مشاورت برائے داخلہ</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7FAF5] border border-[#DCE6D8]">
+                <Sparkles className="w-3.5 h-3.5 text-[#68912B]" />
+                <span>Admission Guidance</span>
+              </span>
             </div>
           </div>
         </div>

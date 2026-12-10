@@ -39,10 +39,6 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
             <p className="text-sm text-[#4A5E52] leading-relaxed">
               {dict.footer.aboutAcademy}
             </p>
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#EAF2E7] text-xs font-medium text-[#0A5F42]">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>{dict.hero.trustFeatures.feature1}</span>
-            </div>
           </div>
 
           {/* Col 2: Academic Programs */}
@@ -51,7 +47,7 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
               {dict.footer.academicPrograms}
             </h4>
             <ul className="space-y-2.5 text-sm">
-              {dict.coursesSection.courses.map((course) => (
+              {dict.coursesSection.courses.slice(0, 1).map((course) => (
                 <li key={course.id}>
                   <Link
                     href={`/${locale}/courses/${course.slug}`}
@@ -90,11 +86,6 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
                 </Link>
               </li>
               <li>
-                <Link href={`/${locale}/resources`} className="text-[#4A5E52] hover:text-[#0A5F42] transition-colors">
-                  {dict.nav.resources}
-                </Link>
-              </li>
-              <li>
                 <Link href={`/${locale}/blog`} className="text-[#4A5E52] hover:text-[#0A5F42] transition-colors">
                   {dict.nav.blog}
                 </Link>
@@ -129,11 +120,6 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
             <div className="flex items-center gap-2.5 text-sm text-[#4A5E52]">
               <Mail className="w-4 h-4 text-[#0A5F42] shrink-0" />
               <span>{siteConfig.officialEmail || "info@noorulhuda.academy"}</span>
-            </div>
-            <div className="pt-2">
-              <p className="text-xs text-[#4A5E52] leading-relaxed p-3 rounded-lg bg-[#F7FAF5] border border-[#DCE6D8]">
-                {dict.coursesSection.draftNotice}
-              </p>
             </div>
           </div>
         </div>

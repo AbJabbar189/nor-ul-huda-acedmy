@@ -9,7 +9,6 @@ import { CoursesSection } from "../../components/home/CoursesSection";
 import { AboutSection } from "../../components/home/AboutSection";
 import { MethodologySection } from "../../components/home/MethodologySection";
 import { FacultySection } from "../../components/home/FacultySection";
-import { ResourcesSection } from "../../components/home/ResourcesSection";
 import { TestimonialsSection } from "../../components/home/TestimonialsSection";
 import { WhatsAppCtaSection } from "../../components/home/WhatsAppCtaSection";
 
@@ -40,7 +39,6 @@ export default async function LocalizedHomePage({
       <AboutSection dict={dict} />
       <MethodologySection dict={dict} />
       <FacultySection dict={dict} />
-      <ResourcesSection dict={dict} />
       <TestimonialsSection dict={dict} />
       <WhatsAppCtaSection dict={dict} />
     </>

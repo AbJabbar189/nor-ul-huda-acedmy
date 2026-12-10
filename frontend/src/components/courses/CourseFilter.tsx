@@ -121,8 +121,8 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
         selectedCategory === "ALL" &&
         selectedLevel === "ALL"
       ) {
-        // Fallback to official catalog from dict if LMS backend database courses are not published yet
-        const staticList: LmsCourseListItem[] = (dict.coursesSection?.courses || []).map((c) => ({
+        // Fallback to a single clean demo course if LMS backend database courses are not published yet
+        const staticList: LmsCourseListItem[] = (dict.coursesSection?.courses || []).slice(0, 1).map((c) => ({
           id: c.id,
           slug: c.slug,
           title: c.title,
@@ -429,27 +429,20 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
                 data-testid={`course-card-${course.slug}`}
                 className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 shadow-xs relative overflow-hidden group"
               >
-                {/* Top Bar with Category, Level & Free Preview Badges */}
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {categoryTitle && (
-                      <Badge variant="olive" size="sm">
-                        {categoryTitle}
-                      </Badge>
-                    )}
-                    <Badge variant="brand" size="sm">
-                      {getLevelLabel(course.level)}
+                {/* Top Bar: Clean Single Category Badge */}
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  {categoryTitle && (
+                    <Badge variant="olive" size="sm">
+                      {categoryTitle}
                     </Badge>
-                  </div>
-                  {course.has_free_preview && (
-                    <span
-                      data-testid="free-preview-badge"
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#EAF2E7] text-[#0A5F42] border border-[#68912B]/40"
-                    >
-                      <Sparkles className="w-3 h-3 text-[#68912B]" />
-                      <span>{t.freePreviewBadge || "Free Preview Available"}</span>
-                    </span>
                   )}
+                  <span className="text-xs font-semibold text-[#0A5F42]">
+                    {isFree
+                      ? t.freeBadge || "Free"
+                      : hasDiscount
+                      ? `PKR ${course.discount_price_pkr?.toLocaleString()}`
+                      : `PKR ${course.price_pkr?.toLocaleString()}`}
+                  </span>
                 </div>
 
                 {/* Course Title */}
@@ -463,73 +456,25 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
                 </h3>
 
                 {/* Short Description */}
-                <p className="text-sm text-[#4A5E52] leading-relaxed mb-4 grow line-clamp-3">
+                <p className="text-sm text-[#4A5E52] leading-relaxed mb-5 grow line-clamp-2">
                   {course.short_description || ""}
                 </p>
 
-                {/* Course Metadata: Instructor, Duration, Modules & Lessons */}
-                <div className="space-y-2 mb-4 pt-3 border-t border-[#DCE6D8]/60 text-xs text-[#1C2921]">
-                  {course.instructor_name && (
-                    <div className="flex items-center gap-2">
-                      <User className="w-3.5 h-3.5 text-[#68912B] shrink-0" />
-                      <span className="font-medium text-[#4A5E52]">{t.instructor || "Instructor"}:</span>
-                      <span className="font-semibold text-[#1C2921]">{course.instructor_name}</span>
+                {/* Minimal Course Metadata */}
+                <div className="flex items-center gap-4 text-xs text-[#4A5E52] mb-4 pt-3 border-t border-[#DCE6D8]/60">
+                  {course.duration_weeks != null && course.duration_weeks > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#68912B] shrink-0" />
+                      <span>
+                        {course.duration_weeks} {t.durationWeeks || "weeks"}
+                      </span>
                     </div>
                   )}
-                  <div className="flex items-center gap-4 flex-wrap text-[#4A5E52]">
-                    {course.duration_weeks != null && course.duration_weeks > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#68912B] shrink-0" />
-                        <span>
-                          {course.duration_weeks} {t.durationWeeks || "weeks"}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      <BookOpen className="w-3.5 h-3.5 text-[#68912B] shrink-0" />
-                      <span>
-                        {course.modules_count} {t.modulesCount || "modules"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <PlayCircle className="w-3.5 h-3.5 text-[#68912B] shrink-0" />
-                      <span>
-                        {course.lessons_count} {t.lessonsCount || "lessons"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Pricing Block */}
-                <div className="mb-4 p-3 rounded-xl bg-[#F7FAF5] border border-[#DCE6D8] flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#4A5E52]">
-                    {locale === "ur" ? "فیس / ٹیوشن" : locale === "ar" ? "الرسوم" : "Tuition"}
-                  </span>
-                  <div>
-                    {isFree ? (
-                      <span
-                        data-testid="price-free"
-                        className="px-2.5 py-1 rounded-md bg-[#0A5F42] text-white text-xs font-bold uppercase tracking-wider"
-                      >
-                        {t.freeBadge || "Free"}
-                      </span>
-                    ) : hasDiscount ? (
-                      <div className="flex items-baseline gap-2" data-testid="price-discount">
-                        <span className="line-through text-xs text-gray-400">
-                          PKR {course.price_pkr?.toLocaleString()}
-                        </span>
-                        <span className="text-base sm:text-lg font-black text-[#0A5F42]">
-                          PKR {course.discount_price_pkr?.toLocaleString()}
-                        </span>
-                      </div>
-                    ) : (
-                      <span
-                        data-testid="price-regular"
-                        className="text-base sm:text-lg font-black text-[#0A5F42]"
-                      >
-                        PKR {course.price_pkr?.toLocaleString()}
-                      </span>
-                    )}
+                  <div className="flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-[#68912B] shrink-0" />
+                    <span>
+                      {course.lessons_count} {t.lessonsCount || "lessons"}
+                    </span>
                   </div>
                 </div>
 
