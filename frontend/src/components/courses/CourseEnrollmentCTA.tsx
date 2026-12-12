@@ -177,6 +177,11 @@ export const CourseEnrollmentCTA: React.FC<CourseEnrollmentCTAProps> = ({
   const handleFreeEnrollment = async () => {
     setActionError(null);
     setFreeSuccessMessage(null);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(course.id);
+    if (!isUuid) {
+      router.push(`/${locale}/contact?course=${encodeURIComponent(course.slug)}&type=PRE_REGISTRATION`);
+      return;
+    }
     setIsEnrollingFree(true);
 
     try {
@@ -207,6 +212,10 @@ export const CourseEnrollmentCTA: React.FC<CourseEnrollmentCTAProps> = ({
         });
       }
     } catch (err: any) {
+      if (err?.status === 404) {
+        router.push(`/${locale}/contact?course=${encodeURIComponent(course.slug)}&type=PRE_REGISTRATION`);
+        return;
+      }
       setActionError(
         err.detail || err.message || "Failed to complete enrollment. Please try again."
       );
@@ -218,6 +227,11 @@ export const CourseEnrollmentCTA: React.FC<CourseEnrollmentCTAProps> = ({
   // Handler: Paid course enrollment click
   const handlePaidEnrollmentClick = async () => {
     setActionError(null);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(course.id);
+    if (!isUuid) {
+      router.push(`/${locale}/contact?course=${encodeURIComponent(course.slug)}&type=PRE_REGISTRATION`);
+      return;
+    }
 
     // If already has pending or rejected enrollment, directly open checkout
     if (
