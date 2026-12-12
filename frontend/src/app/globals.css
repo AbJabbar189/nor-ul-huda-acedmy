@@ -23,7 +23,7 @@
   --color-brand-muted: #4A5E52;
   --color-brand-border: #DCE6D8;
   
-  --font-urdu: var(--font-urdu), "Noto Nastaliq Urdu", "Gulzar", serif;
+  --font-urdu: var(--font-urdu), "Noto Naskh Arabic", "Amiri", serif;
   --font-arabic: var(--font-arabic), "Amiri", "Noto Naskh Arabic", serif;
   --font-english: var(--font-english), "Plus Jakarta Sans", sans-serif;
 }
@@ -45,19 +45,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Optimal line-height, word-spacing, and clearance for Urdu Nastaliq typography */
+/* Optimal line-height and readability for Urdu Naskh typography */
 .font-urdu,
 [dir="rtl"].font-urdu,
 [dir="rtl"] .font-urdu {
-  font-family: var(--font-urdu), "Noto Nastaliq Urdu", "Gulzar", serif;
-  line-height: 2.4 !important;
-  word-spacing: 0.12em;
+  font-family: var(--font-urdu), "Noto Naskh Arabic", "Amiri", serif;
+  line-height: 1.8 !important;
+  word-spacing: 0.04em;
 }
 
 .font-urdu *,
 [dir="rtl"].font-urdu *,
 [dir="rtl"] .font-urdu * {
-  /* Nastaliq cursive script requires zero/normal letter-spacing so ligatures don't break or crush */
   letter-spacing: 0 !important;
 }
 
@@ -75,15 +74,15 @@ body {
 [dir="rtl"] .font-urdu h2,
 [dir="rtl"] .font-urdu h3,
 [dir="rtl"] .font-urdu h4 {
-  line-height: 2.5 !important;
+  line-height: 1.6 !important;
   letter-spacing: 0 !important;
 }
 
 .font-urdu p,
 [dir="rtl"].font-urdu p,
 [dir="rtl"] .font-urdu p {
-  line-height: 2.3 !important;
-  word-spacing: 0.1em;
+  line-height: 1.9 !important;
+  word-spacing: 0.03em;
 }
 
 /* Brand header and logo typography separation */

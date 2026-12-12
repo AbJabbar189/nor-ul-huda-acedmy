@@ -91,7 +91,7 @@ export default async function LocaleLayout({
 
   const fontClass =
     currentLocale === "ur"
-      ? "font-urdu leading-[2.2]"
+      ? "font-urdu leading-[1.8]"
       : currentLocale === "ar"
       ? "font-arabic leading-[1.85]"
       : "font-english leading-[1.6]";
