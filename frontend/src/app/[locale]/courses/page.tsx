@@ -63,12 +63,6 @@ export default async function CoursesPage({
           </p>
         </div>
 
-        {/* Draft Notice Banner */}
-        <div className="mb-10 p-4 rounded-xl bg-[#EAF2E7] border border-[#68912B]/30 flex items-start sm:items-center gap-3 text-xs sm:text-sm text-[#0A5F42] max-w-4xl mx-auto">
-          <AlertCircle className="w-5 h-5 text-[#68912B] shrink-0 mt-0.5 sm:mt-0" />
-          <p className="leading-relaxed font-medium">{t.draftBanner}</p>
-        </div>
-
         {/* Filterable Course Grid */}
         <CourseFilter dict={dict} locale={currentLocale} />
       </div>

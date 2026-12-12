@@ -1,5 +1,6 @@
 import React from "react";
 import { Dictionary } from "../../lib/types";
+import { siteConfig } from "../../lib/config";
 import { Button } from "../ui/Button";
 import { MessageCircle, Clock, CheckCircle2, Sparkles } from "lucide-react";
 
@@ -8,6 +9,7 @@ interface WhatsAppCtaSectionProps {
 }
 
 export const WhatsAppCtaSection: React.FC<WhatsAppCtaSectionProps> = ({ dict }) => {
+  const whatsappHref = `https://wa.me/${siteConfig.whatsappNumber}?text=Assalam-o-Alaikum%2C%20I%20would%20like%20to%20inquire%20about%20Noorul%20Huda%20Academy%20courses.`;
   return (
     <section id="contact" className="py-16 md:py-24 bg-[#F7FAF5]/60">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -40,7 +42,7 @@ export const WhatsAppCtaSection: React.FC<WhatsAppCtaSectionProps> = ({ dict }) 
               <Button
                 variant="whatsapp"
                 size="lg"
-                href="https://wa.me/?text=Assalam-o-Alaikum%2C%20I%20would%20like%20to%20inquire%20about%20Noorul%20Huda%20Academy%20courses."
+                href={whatsappHref}
                 external
                 icon={<MessageCircle className="w-5 h-5" />}
                 className="w-full sm:w-auto px-8 shadow-md hover:shadow-lg transition-shadow"
