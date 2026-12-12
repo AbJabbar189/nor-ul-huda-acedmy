@@ -1,6 +1,6 @@
-import { Noto_Naskh_Arabic, Amiri, Plus_Jakarta_Sans } from "next/font/google";
+import { Vazirmatn, Amiri, Plus_Jakarta_Sans } from "next/font/google";
 
-export const fontUrdu = Noto_Naskh_Arabic({
+export const fontUrdu = Vazirmatn({
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-urdu",
