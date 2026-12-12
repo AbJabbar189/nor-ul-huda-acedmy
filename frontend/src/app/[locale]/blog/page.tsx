@@ -70,7 +70,7 @@ async function ArticlesGrid({ currentLocale }: { currentLocale: Locale }) {
       {displayArticles.map((article: any) => (
         <article
           key={article.slug}
-          className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 sm:p-7 shadow-xs hover:shadow-md hover:border-[#0A5F42]/40 transition-all duration-300 relative group"
+          className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] border-t-4 border-t-[#0A5F42] hover:border-t-[#C9A227] bg-white p-6 sm:p-7 shadow-sm hover:shadow-lg hover:shadow-[#0A5F42]/8 transition-all duration-300 relative group"
         >
           <div className="flex items-center justify-between gap-2 mb-4">
             <Badge variant="olive" size="sm">

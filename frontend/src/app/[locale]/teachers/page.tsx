@@ -69,11 +69,12 @@ export default async function TeachersPage({
 
         {/* Founder & Academic Leadership Showcase */}
         {t.director && (
-          <div className="card-zoom rounded-2xl border-2 border-[#DCE6D8] bg-white p-8 sm:p-10 mb-12 shadow-sm relative overflow-hidden">
-            <div className="relative flex flex-col md:flex-row items-center md:items-start gap-8">
+          <div className="card-zoom rounded-3xl border border-[#DCE6D8] bg-white mb-12 shadow-lg shadow-[#0A5F42]/8 relative overflow-hidden">
+            <div className="h-1.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#C9A227] to-[#0A5F42]" />
+            <div className="p-8 sm:p-10 relative flex flex-col md:flex-row items-center md:items-start gap-8">
               {/* Director Image Frame */}
               <div className="shrink-0 flex flex-col items-center">
-                <div className="relative w-44 h-56 sm:w-52 sm:h-64 rounded-2xl overflow-hidden border-2 border-[#0A5F42]/20 shadow-md bg-[#F7FAF5] group">
+                <div className="relative w-44 h-56 sm:w-52 sm:h-64 rounded-2xl overflow-hidden ring-2 ring-[#C9A227]/45 ring-offset-4 ring-offset-white shadow-md bg-[#F7FAF5] group">
                   <Image
                     src="/brand/founder.jpg"
                     alt={t.director.imageAlt}

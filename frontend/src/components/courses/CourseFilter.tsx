@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Dictionary, Locale, LmsCourseListItem, LmsCourseListResponse } from "../../lib/types";
 import { Badge } from "../ui/Badge";
@@ -427,23 +428,34 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
               <div
                 key={course.id}
                 data-testid={`course-card-${course.slug}`}
-                className="card-zoom flex flex-col rounded-2xl border border-[#DCE6D8] bg-white p-6 shadow-xs relative overflow-hidden group"
+                className="card-zoom flex flex-col rounded-3xl border border-[#DCE6D8] bg-white shadow-lg shadow-[#0A5F42]/8 relative overflow-hidden group"
               >
-                {/* Top Bar: Clean Single Category Badge */}
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  {categoryTitle && (
-                    <Badge variant="olive" size="sm">
-                      {categoryTitle}
-                    </Badge>
-                  )}
-                  <span className="text-xs font-semibold text-[#0A5F42]">
-                    {isFree
-                      ? t.freeBadge || "Free"
-                      : hasDiscount
-                      ? `PKR ${course.discount_price_pkr?.toLocaleString()}`
-                      : `PKR ${course.price_pkr?.toLocaleString()}`}
-                  </span>
+                {/* Emerald & Gold Geometric Cover Banner */}
+                <div className="relative h-40 w-full overflow-hidden bg-[#063A28]">
+                  <Image
+                    src="/brand/course-cover.jpg"
+                    alt={courseTitle}
+                    fill
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#063A28]/70 via-transparent to-transparent" />
+                  <div className="absolute bottom-3 inset-x-4 flex items-center justify-between gap-2">
+                    {categoryTitle && (
+                      <Badge variant="olive" size="sm">
+                        {categoryTitle}
+                      </Badge>
+                    )}
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/95 text-xs font-bold text-[#0A5F42] shadow-xs">
+                      {isFree
+                        ? t.freeBadge || "Free"
+                        : hasDiscount
+                        ? `PKR ${course.discount_price_pkr?.toLocaleString()}`
+                        : `PKR ${course.price_pkr?.toLocaleString()}`}
+                    </span>
+                  </div>
                 </div>
+
+                <div className="p-6 flex flex-col grow">
 
                 {/* Course Title */}
                 <h3 className="text-xl font-bold text-[#0A5F42] mb-2 group-hover:text-[#008102] transition-colors leading-snug">
@@ -495,6 +507,7 @@ export const CourseFilter: React.FC<CourseFilterProps> = ({ dict, locale }) => {
                   >
                     {t.preRegisterBtn}
                   </Link>
+                </div>
                 </div>
               </div>
             );
