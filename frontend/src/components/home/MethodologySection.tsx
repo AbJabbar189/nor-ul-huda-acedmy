@@ -14,7 +14,7 @@ export const MethodologySection: React.FC<MethodologySectionProps> = ({ dict }) 
           <Badge variant="olive" size="md">
             {dict.methodologySection.badge}
           </Badge>
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42]">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#0A5F42] leading-snug">
             {dict.methodologySection.title}
           </h2>
           <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed">
@@ -26,10 +26,10 @@ export const MethodologySection: React.FC<MethodologySectionProps> = ({ dict }) 
           {dict.methodologySection.steps.map((step, idx) => (
             <div
               key={idx}
-              className="relative p-6 rounded-2xl border border-[#DCE6D8] bg-[#F7FAF5] space-y-4 flex flex-col justify-between"
+              className="card-zoom relative p-6 rounded-2xl border border-[#DCE6D8] border-t-4 border-t-[#0A5F42] hover:border-t-[#C9A227] bg-gradient-to-b from-white to-[#F7FAF5] shadow-sm hover:shadow-lg hover:shadow-[#0A5F42]/8 transition-all duration-300 space-y-4 flex flex-col justify-between"
             >
               <div className="space-y-3">
-                <span className="inline-block text-3xl font-extrabold text-[#68912B]/40 font-mono">
+                <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#EAF2E7] text-lg font-bold text-[#0A5F42] font-mono">
                   {step.number}
                 </span>
                 <h3 className="text-lg font-bold text-[#0A5F42]">
@@ -40,9 +40,9 @@ export const MethodologySection: React.FC<MethodologySectionProps> = ({ dict }) 
                 </p>
               </div>
 
-              <div className="pt-4 border-t border-[#DCE6D8]/60 flex items-center justify-between text-xs text-[#008102] font-semibold">
+              <div className="pt-4 border-t border-[#DCE6D8]/60 flex items-center justify-between text-xs text-[#B08D57] font-semibold">
                 <span>المرحلة {idx + 1}</span>
-                <span className="w-2 h-2 rounded-full bg-[#008102]" />
+                <span className="w-2 h-2 rounded-full bg-[#C9A227]" />
               </div>
             </div>
           ))}

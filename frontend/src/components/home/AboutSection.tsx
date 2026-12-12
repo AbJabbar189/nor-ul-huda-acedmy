@@ -9,7 +9,7 @@ interface AboutSectionProps {
 
 export const AboutSection: React.FC<AboutSectionProps> = ({ dict }) => {
   return (
-    <section id="about" className="py-16 md:py-24 bg-[#F7FAF5] border-b border-[#DCE6D8]">
+    <section id="about" className="py-16 md:py-24 bg-[#F4F8F3] border-b border-[#DCE6D8]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Main About Text */}
@@ -18,7 +18,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ dict }) => {
               {dict.aboutSection.badge}
             </Badge>
 
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42]">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#0A5F42] leading-snug">
               {dict.aboutSection.title}
             </h2>
 
@@ -36,10 +36,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ dict }) => {
             {dict.aboutSection.pillars.map((pillar, idx) => (
               <div
                 key={idx}
-                className="p-5 rounded-xl bg-white border border-[#DCE6D8] shadow-xs space-y-2.5"
+                className="card-zoom p-5 sm:p-6 rounded-2xl bg-white border border-[#DCE6D8] border-t-4 border-t-[#0A5F42] hover:border-t-[#C9A227] shadow-sm hover:shadow-lg hover:shadow-[#0A5F42]/8 transition-all duration-300 space-y-2.5"
               >
                 <div className="flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-[#0A5F42] shrink-0" />
+                  <CheckCircle className="w-5 h-5 text-[#C9A227] shrink-0" />
                   <h3 className="font-bold text-[#0A5F42] text-base">
                     {pillar.title}
                   </h3>

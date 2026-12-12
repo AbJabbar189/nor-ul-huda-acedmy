@@ -218,12 +218,13 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
         onMouseLeave={() => {
           isHoveringHeaderRef.current = false;
         }}
-        className={`fixed top-0 inset-x-0 z-40 w-full border-b border-[#DCE6D8] bg-[#F7FAF5]/95 backdrop-blur-md transition-all duration-300 ${
+        className={`fixed top-0 inset-x-0 z-40 w-full border-b border-[#DCE6D8]/90 bg-white/90 backdrop-blur-md transition-all duration-300 ${
           isHeaderHidden
             ? "xl:-translate-y-full xl:opacity-0 xl:pointer-events-none"
-            : "translate-y-0 opacity-100 shadow-xs"
+            : "translate-y-0 opacity-100 shadow-sm shadow-[#0A5F42]/5"
         }`}
       >
+        <div className="h-0.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#C9A227] to-[#0A5F42]" />
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-2 min-h-[4.5rem] sm:min-h-[5.25rem] py-2">
             {/* Logo & Academy Brand */}

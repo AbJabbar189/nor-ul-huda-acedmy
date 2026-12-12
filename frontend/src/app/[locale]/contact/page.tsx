@@ -163,9 +163,47 @@ export default async function ContactPage({ params }: ContactPageProps) {
               </div>
 
               {/* Platform Location */}
-              <div className="pt-4 border-t border-[#DCE6D8] flex items-center gap-2.5 text-xs text-[#4A5E52]">
-                <MapPin className="w-4 h-4 text-[#0A5F42] shrink-0" />
-                <span>Pakistan / Global Online Platform</span>
+              <div className="pt-4 border-t border-[#DCE6D8] space-y-4">
+                <div className="flex items-center gap-2.5 text-xs text-[#4A5E52]">
+                  <MapPin className="w-4 h-4 text-[#0A5F42] shrink-0" />
+                  <span>Pakistan / Global Online Platform</span>
+                </div>
+
+                {/* Official Social Channels */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={siteConfig.whatsappChannelUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF2E7] border border-[#DCE6D8] text-xs font-semibold text-[#0A5F42] hover:bg-[#25D366] hover:text-white hover:border-[#25D366] transition-colors"
+                  >
+                    WhatsApp Channel
+                  </a>
+                  <a
+                    href={siteConfig.facebookUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF2E7] border border-[#DCE6D8] text-xs font-semibold text-[#0A5F42] hover:bg-[#1877F2] hover:text-white hover:border-[#1877F2] transition-colors"
+                  >
+                    Facebook
+                  </a>
+                  <a
+                    href={siteConfig.youtubeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF2E7] border border-[#DCE6D8] text-xs font-semibold text-[#0A5F42] hover:bg-[#FF0000] hover:text-white hover:border-[#FF0000] transition-colors"
+                  >
+                    YouTube
+                  </a>
+                  <a
+                    href={siteConfig.tiktokUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF2E7] border border-[#DCE6D8] text-xs font-semibold text-[#0A5F42] hover:bg-black hover:text-white hover:border-black transition-colors"
+                  >
+                    TikTok
+                  </a>
+                </div>
               </div>
             </div>
 
