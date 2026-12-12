@@ -92,7 +92,67 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
     } catch (err: any) {
       if (currentReqId !== requestIdRef.current) return;
       if (err.status === 404) {
-        setIsNotFound(true);
+        const staticCourse = dict.coursesSection?.courses?.find((c) => c.slug === slug);
+        if (staticCourse) {
+          const fallbackModules = (staticCourse.syllabusModules || []).map((mod, mIdx) => ({
+            id: `${staticCourse.id}-mod-${mod.moduleNumber || mIdx + 1}`,
+            order_index: mIdx + 1,
+            title: mod.title,
+            lessons: (mod.topics || []).map((topic, lIdx) => ({
+              id: `${staticCourse.id}-mod-${mIdx + 1}-les-${lIdx + 1}`,
+              order_index: lIdx + 1,
+              title: topic,
+              lesson_type: "VIDEO" as const,
+              duration_seconds: 1800,
+              is_free_preview: mIdx === 0 && lIdx === 0,
+            })),
+          }));
+          const totalLessons = fallbackModules.reduce((acc, m) => acc + m.lessons.length, 0);
+          const fallbackCourse: LmsCourseDetailPublic = {
+            id: staticCourse.id,
+            slug: staticCourse.slug,
+            title: staticCourse.title,
+            title_ur: staticCourse.title,
+            title_ar: staticCourse.title,
+            title_en: staticCourse.title,
+            short_description: staticCourse.description,
+            full_description: staticCourse.description,
+            highlights: staticCourse.highlights || staticCourse.learningOutcomes || [],
+            category: {
+              id: staticCourse.id,
+              slug: staticCourse.id,
+              title: staticCourse.category,
+              title_ur: staticCourse.category,
+              title_ar: staticCourse.category,
+              title_en: staticCourse.category,
+            },
+            level: "Foundational",
+            duration_weeks: 12,
+            price_pkr: 0,
+            currency: "PKR",
+            instructor_name:
+              locale === "ur"
+                ? "استاذ جھاد نعیم ھادی و اساتذہ نور الہدیٰ"
+                : locale === "ar"
+                ? "الأستاذ جهاد نعيم هادي وهيئة التدريس"
+                : "Ustadh Jihad Naeem Hadi & Faculty",
+            unlock_mode: "FREE",
+            total_modules: fallbackModules.length,
+            total_lessons: totalLessons,
+            has_free_preview: true,
+            available_locales: ["ur", "ar", "en"],
+            modules: fallbackModules,
+          };
+          setCourse(fallbackCourse);
+          if (fallbackModules.length > 0) {
+            setOpenModuleIds([fallbackModules[0].id]);
+          }
+          if (typeof document !== "undefined") {
+            document.title = `${staticCourse.title} | ${dict.site.academyName}`;
+          }
+        } else {
+          setIsNotFound(true);
+        }
       } else {
         setError(
           err.detail ||
