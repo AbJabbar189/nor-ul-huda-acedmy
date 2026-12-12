@@ -37,17 +37,26 @@ export const WhatsAppCtaSection: React.FC<WhatsAppCtaSectionProps> = ({ dict }) 
               {dict.ctaSection.description}
             </p>
 
-            {/* Primary CTA Button */}
-            <div className="pt-2 flex justify-center">
+            {/* Primary CTA Buttons */}
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Button
                 variant="whatsapp"
                 size="lg"
                 href={whatsappHref}
                 external
                 icon={<MessageCircle className="w-5 h-5" />}
-                className="w-full sm:w-auto px-8 shadow-md hover:shadow-lg transition-shadow"
+                className="w-full sm:w-auto px-7 shadow-md hover:shadow-lg transition-shadow"
               >
                 {dict.ctaSection.whatsappButton}
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                href={siteConfig.whatsappChannelUrl}
+                external
+                className="w-full sm:w-auto px-7 border-[#0A5F42]/30 text-[#0A5F42] hover:bg-[#EAF2E7]"
+              >
+                WhatsApp Channel
               </Button>
             </div>
 

@@ -143,7 +143,7 @@ export const StatsSection: React.FC<StatsSectionProps> = ({ dict, locale }) => {
             return (
               <div
                 key={stat.id}
-                className="card-zoom relative flex flex-col justify-between p-5 sm:p-6 rounded-2xl bg-white border border-[#DCE6D8] shadow-xs hover:border-[#0A5F42]/40 hover:shadow-md transition-all duration-300 group"
+                className="card-zoom relative flex flex-col justify-between p-6 sm:p-7 rounded-2xl bg-white border border-[#DCE6D8] border-t-4 border-t-[#0A5F42] hover:border-t-[#C9A227] shadow-sm hover:shadow-xl hover:shadow-[#0A5F42]/8 transition-all duration-300 group"
               >
                 {/* Top: Icon Badge */}
                 <div className="flex items-center justify-between mb-3 sm:mb-4">

@@ -61,13 +61,17 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict, locale }) 
           {dict.coursesSection.courses.slice(0, 1).map((course) => (
             <div
               key={course.id}
-              className="card-zoom flex flex-col justify-between rounded-3xl border border-[#DCE6D8] bg-[#F7FAF5] p-7 sm:p-8 shadow-sm group relative"
+              className="card-zoom flex flex-col justify-between rounded-3xl border border-[#DCE6D8] bg-white shadow-lg shadow-[#0A5F42]/6 overflow-hidden group relative"
             >
-              <div className="space-y-4">
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#C9A227] to-[#0A5F42]" />
+              <div className="p-7 sm:p-9 space-y-5">
                 <div className="flex items-center justify-between gap-2">
                   <Badge variant="leaf" size="sm">
                     {course.category}
                   </Badge>
+                  <div className="w-10 h-10 rounded-xl bg-[#EAF2E7] border border-[#68912B]/20 flex items-center justify-center text-[#0A5F42]">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
                 </div>
 
                 <h3 className="text-xl sm:text-2xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors">
@@ -79,18 +83,18 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict, locale }) 
                 <p className="text-sm sm:text-base text-[#4A5E52] leading-relaxed">
                   {course.description}
                 </p>
-              </div>
 
-              <div className="pt-6 mt-6 border-t border-[#DCE6D8]">
-                <Button
-                  variant="primary"
-                  size="md"
-                  href={`/${locale}/courses/${course.slug}`}
-                  className="w-full justify-center"
-                  icon={<ArrowIcon className="w-4 h-4 rtl:rotate-0" />}
-                >
-                  {dict.coursesSection.viewDetailsBtn}
-                </Button>
+                <div className="pt-5 border-t border-[#DCE6D8]">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    href={`/${locale}/courses/${course.slug}`}
+                    className="w-full justify-center shadow-sm"
+                    icon={<ArrowIcon className="w-4 h-4 rtl:rotate-0" />}
+                  >
+                    {dict.coursesSection.viewDetailsBtn}
+                  </Button>
+                </div>
               </div>
             </div>
           ))}

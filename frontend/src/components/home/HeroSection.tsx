@@ -20,9 +20,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
     : `/${locale}/contact`;
 
   return (
-    <section className="relative overflow-hidden pt-8 pb-16 md:pt-14 md:pb-24 bg-gradient-to-b from-[#F7FAF5] to-white border-b border-[#DCE6D8]">
-      {/* Subtle Background Pattern Elements */}
-      <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#0A5F42_1px,transparent_1px)] [background-size:24px_24px]" />
+    <section className="relative overflow-hidden pt-10 pb-16 md:pt-16 md:pb-24 bg-gradient-to-br from-[#F2F7F1] via-white to-[#EAF2E7]/60 border-b border-[#DCE6D8]">
+      {/* Subtle Ambient Gold & Emerald Glows */}
+      <div className="absolute -top-32 -end-32 w-96 h-96 rounded-full bg-[#C9A227]/10 blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-24 -start-24 w-96 h-96 rounded-full bg-[#0A5F42]/8 blur-3xl pointer-events-none" />
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#0A5F42_1px,transparent_1px)] [background-size:28px_28px]" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -85,25 +87,28 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
 
           {/* Hero Emblem Presentation Card */}
           <div className="lg:col-span-5 flex justify-center">
-            <div className="card-zoom relative w-full max-w-md p-6 rounded-2xl bg-[#EAF2E7]/60 border border-[#DCE6D8] shadow-sm backdrop-blur-xs text-center space-y-4">
-              <div className="relative w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-full bg-white p-4 shadow-sm border border-[#DCE6D8] flex items-center justify-center">
-                <Image
-                  src="/brand/logo.jpg"
-                  alt="Noorul Huda Academy Official Identity"
-                  width={220}
-                  height={220}
-                  className="object-contain w-full h-full"
-                  priority
-                />
-              </div>
+            <div className="card-zoom relative w-full max-w-md rounded-3xl bg-white border border-[#DCE6D8] shadow-xl shadow-[#0A5F42]/8 overflow-hidden text-center">
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#C9A227] to-[#0A5F42]" />
+              <div className="p-8 space-y-5">
+                <div className="relative w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-full bg-gradient-to-br from-[#F7FAF5] to-white p-4 shadow-md ring-2 ring-[#C9A227]/35 ring-offset-4 ring-offset-white flex items-center justify-center">
+                  <Image
+                    src="/brand/logo.jpg"
+                    alt="Noorul Huda Academy Official Identity"
+                    width={220}
+                    height={220}
+                    className="object-contain w-full h-full"
+                    priority
+                  />
+                </div>
 
-              <div>
-                <h2 className="text-xl font-bold text-[#0A5F42]">
-                  {dict.site.academyName}
-                </h2>
-                <p className="text-sm text-[#4A5E52] mt-1 font-arabic">
-                  {dict.site.academyNameArabic}
-                </p>
+                <div className="space-y-1">
+                  <h2 className="text-xl sm:text-2xl font-bold text-[#0A5F42]">
+                    {dict.site.academyName}
+                  </h2>
+                  <p className="text-sm sm:text-base text-[#B08D57] font-arabic font-medium">
+                    {dict.site.academyNameArabic}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
