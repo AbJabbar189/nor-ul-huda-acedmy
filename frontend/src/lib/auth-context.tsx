@@ -90,11 +90,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
       setUser(authUser);
 
-      const primaryRole = authUser.roles.includes("TEACHER")
-        ? "TEACHER"
-        : authUser.roles.includes("SUPER_ADMIN") || authUser.roles.includes("ADMIN")
-        ? "ADMIN"
-        : "STUDENT";
+      const primaryRole =
+        authUser.roles.includes("SUPER_ADMIN") ||
+        authUser.roles.includes("ADMIN") ||
+        authUser.roles.includes("ACADEMIC_MANAGER") ||
+        authUser.roles.includes("FINANCE_MANAGER")
+          ? "ADMIN"
+          : authUser.roles.includes("TEACHER")
+          ? "TEACHER"
+          : "STUDENT";
 
       return { success: true, primaryRole };
     } catch {

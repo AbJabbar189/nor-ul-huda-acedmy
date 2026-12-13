@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
 import { Locale } from "../../lib/types";
-import { LogIn, Loader2, AlertCircle } from "lucide-react";
+import { LogIn, Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { Button } from "../ui/Button";
 
 /**
@@ -65,8 +65,19 @@ export function LoginForm({ locale }: LoginFormProps) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSlowServer, setIsSlowServer] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSubmitting) {
+      setIsSlowServer(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsSlowServer(true), 4000);
+    return () => clearTimeout(timer);
+  }, [isSubmitting]);
 
   const isRtl = locale === "ur" || locale === "ar";
 
@@ -78,6 +89,7 @@ export function LoginForm({ locale }: LoginFormProps) {
       passwordPlaceholder: "••••••••",
       submit: "پورٹل میں لاگ ان کریں",
       submitting: "تصدیق کی جا رہی ہے...",
+      slowHint: "سرور آن ہو رہا ہے، براہِ کرم 10–30 سیکنڈ انتظار فرمائیں...",
       defaultError: "ای میل یا پاس ورڈ درست نہیں ہے۔",
     },
     ar: {
@@ -87,6 +99,7 @@ export function LoginForm({ locale }: LoginFormProps) {
       passwordPlaceholder: "••••••••",
       submit: "تسجيل الدخول إلى البوابة",
       submitting: "جارٍ التحقق...",
+      slowHint: "جارٍ تشغيل الخادم، يرجى الانتظار بضع ثوانٍ...",
       defaultError: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
     },
     en: {
@@ -96,6 +109,7 @@ export function LoginForm({ locale }: LoginFormProps) {
       passwordPlaceholder: "••••••••",
       submit: "Sign In to Portal",
       submitting: "Signing in...",
+      slowHint: "Server is waking up, please wait a few seconds...",
       defaultError: "Invalid email or password.",
     },
   }[locale];
@@ -106,21 +120,24 @@ export function LoginForm({ locale }: LoginFormProps) {
     setIsSubmitting(true);
 
     try {
-      const res = await login(email, password);
+      const cleanEmail = email.trim().toLowerCase();
+      const res = await login(cleanEmail, password);
       if (!res.success) {
         setError(res.error || labels.defaultError);
         setIsSubmitting(false);
         return;
       }
 
-      // Safe redirect resolution
+      // Safe role-based redirect directly to the user's own dashboard
       const safeRedirect = getSafeRedirect(redirectParam, locale);
       if (safeRedirect) {
-        router.push(safeRedirect);
+        router.replace(safeRedirect);
+      } else if (res.primaryRole === "ADMIN") {
+        router.replace(`/${locale}/portal/admin`);
       } else if (res.primaryRole === "TEACHER") {
-        router.push(`/${locale}/portal/teacher`);
+        router.replace(`/${locale}/portal/teacher`);
       } else {
-        router.push(`/${locale}/portal/student`);
+        router.replace(`/${locale}/portal/student`);
       }
     } catch {
       setError(labels.defaultError);
@@ -156,16 +173,32 @@ export function LoginForm({ locale }: LoginFormProps) {
         <label className="block text-xs font-semibold text-[#1C2921] mb-1.5">
           {labels.password}
         </label>
-        <input
-          type="password"
-          required
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={labels.passwordPlaceholder}
-          className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F9F5] border border-[#DCE6D8] text-sm text-[#1C2921] placeholder:text-[#4A5E52]/50 focus:outline-hidden focus:ring-2 focus:ring-[#0A5F42] focus:bg-white transition-all"
-        />
+        <div className="relative">
+          <input
+            type={showPassword ? "text" : "password"}
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder={labels.passwordPlaceholder}
+            className="w-full ps-3.5 pe-10 py-2.5 rounded-xl bg-[#F6F9F5] border border-[#DCE6D8] text-sm text-[#1C2921] placeholder:text-[#4A5E52]/50 focus:outline-hidden focus:ring-2 focus:ring-[#0A5F42] focus:bg-white transition-all"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="absolute end-3 top-1/2 -translate-y-1/2 text-[#4A5E52] hover:text-[#0A5F42] transition-colors"
+          >
+            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
+
+      {isSlowServer && isSubmitting && (
+        <div className="p-2.5 rounded-lg bg-[#EAF2E7] border border-[#DCE6D8] text-xs text-[#0A5F42] text-center">
+          {labels.slowHint}
+        </div>
+      )}
 
       <div className="pt-2">
         <Button
