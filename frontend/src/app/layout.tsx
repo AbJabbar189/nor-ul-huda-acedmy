@@ -1,5 +1,11 @@
 import "./globals.css";
-import { fontUrdu, fontArabic, fontEnglish } from "../lib/fonts";
+import {
+  fontUrdu,
+  fontArabic,
+  fontArabicBody,
+  fontEnglish,
+  fontEnglishHeading,
+} from "../lib/fonts";
 
 export default function RootLayout({
   children,
@@ -9,7 +15,7 @@ export default function RootLayout({
   return (
     <html
       suppressHydrationWarning
-      className={`${fontUrdu.variable} ${fontArabic.variable} ${fontEnglish.variable}`}
+      className={`${fontUrdu.variable} ${fontArabic.variable} ${fontArabicBody.variable} ${fontEnglish.variable} ${fontEnglishHeading.variable}`}
     >
       <body className="min-h-screen bg-[#F7FAF5] text-[#1C2921] antialiased">
         {children}

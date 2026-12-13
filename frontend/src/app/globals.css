@@ -25,7 +25,9 @@
   
   --font-urdu: var(--font-urdu), "Vazirmatn", "Noto Naskh Arabic", sans-serif;
   --font-arabic: var(--font-arabic), "Amiri", "Noto Naskh Arabic", serif;
+  --font-arabic-body: var(--font-arabic-body), "Noto Naskh Arabic", "Amiri", serif;
   --font-english: var(--font-english), "Plus Jakarta Sans", sans-serif;
+  --font-english-heading: var(--font-english-heading), "Playfair Display", Georgia, serif;
 }
 
 html {
@@ -117,7 +119,10 @@ body {
   letter-spacing: 0 !important;
 }
 
+/* Arabic: clean Noto Naskh Arabic body + classical Amiri calligraphic titles */
+.font-arabic,
 [dir="rtl"] .font-arabic {
+  font-family: var(--font-arabic-body), "Noto Naskh Arabic", "Amiri", serif;
   line-height: 1.8;
 }
 
@@ -125,15 +130,27 @@ body {
 .font-arabic h2,
 .font-arabic h3,
 .font-arabic h4 {
+  font-family: var(--font-arabic), "Amiri", "Noto Naskh Arabic", serif;
   line-height: 1.5 !important;
+  font-weight: 700;
 }
 
 .font-arabic p {
   line-height: 1.85 !important;
 }
 
+/* English: clean Plus Jakarta Sans body + distinguished Playfair Display titles */
+.font-english,
 [dir="ltr"] .font-english {
-  line-height: 1.6;
+  font-family: var(--font-english), "Plus Jakarta Sans", sans-serif;
+  line-height: 1.65;
+}
+
+.font-english h1,
+.font-english h2,
+.font-english h3 {
+  font-family: var(--font-english-heading), "Playfair Display", Georgia, serif;
+  letter-spacing: -0.015em;
 }
 
 /* Interactive Card Hover Zoom Animation */
