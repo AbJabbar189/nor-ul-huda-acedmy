@@ -1,5 +1,4 @@
 import React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { Dictionary, Locale } from "../../lib/types";
 import { Badge } from "../ui/Badge";
@@ -62,33 +61,23 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({ dict, locale }) 
           {dict.coursesSection.courses.slice(0, 1).map((course) => (
             <div
               key={course.id}
-              className="card-zoom flex flex-col justify-between rounded-3xl border border-[#DCE6D8] bg-white shadow-lg shadow-[#0A5F42]/8 overflow-hidden group relative"
+              className="card-zoom flex flex-col justify-between rounded-3xl border border-[#DCE6D8] border-t-4 border-t-[#C9A227] bg-white shadow-lg shadow-[#0A5F42]/8 overflow-hidden group relative"
             >
-              <div className="relative h-44 w-full overflow-hidden bg-[#063A28]">
-                <Image
-                  src="/brand/course-cover.jpg"
-                  alt={course.title}
-                  fill
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#063A28]/70 via-transparent to-transparent" />
-                <div className="absolute bottom-3 start-4">
-                  <Badge variant="leaf" size="sm">
+              <div className="p-7 sm:p-9 space-y-5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#EAF2E7] text-[#0A5F42] border border-[#68912B]/25">
                     {course.category}
-                  </Badge>
-                </div>
-              </div>
-              <div className="p-7 sm:p-8 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xl sm:text-2xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors">
-                    <Link href={`/${locale}/courses/${course.slug}`}>
-                      {course.title}
-                    </Link>
-                  </h3>
-                  <div className="w-10 h-10 rounded-xl bg-[#EAF2E7] border border-[#68912B]/20 flex items-center justify-center text-[#0A5F42] shrink-0">
+                  </span>
+                  <div className="w-10 h-10 rounded-xl bg-[#EAF2E7] border border-[#C9A227]/30 flex items-center justify-center text-[#0A5F42] shrink-0">
                     <BookOpen className="w-5 h-5" />
                   </div>
                 </div>
+
+                <h3 className="text-xl sm:text-2xl font-bold text-[#0A5F42] group-hover:text-[#008102] transition-colors">
+                  <Link href={`/${locale}/courses/${course.slug}`}>
+                    {course.title}
+                  </Link>
+                </h3>
 
                 <p className="text-sm sm:text-base text-[#4A5E52] leading-relaxed">
                   {course.description}

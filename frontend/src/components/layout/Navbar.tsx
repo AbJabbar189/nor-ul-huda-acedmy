@@ -283,15 +283,17 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
               <LanguageSwitcher currentLocale={locale} />
               <ThemeToggle />
 
-              <Button
-                variant="primary"
-                size="sm"
+              <Link
                 href={portalHref}
-                icon={<User className="w-4 h-4" />}
-                className="rounded-full px-4 shadow-sm"
+                className="group inline-flex items-center gap-2 ps-1.5 pe-3.5 py-1 rounded-full bg-[#063A28] text-white border border-[#C9A227]/55 shadow-sm hover:border-[#E3C878] hover:shadow-md transition-all whitespace-nowrap"
               >
-                {portalLabel}
-              </Button>
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#C9A227]/20 text-[#E3C878] ring-1 ring-[#C9A227]/40 group-hover:bg-[#C9A227] group-hover:text-[#063A28] transition-colors">
+                  <User className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-xs font-bold tracking-wide">
+                  {portalLabel}
+                </span>
+              </Link>
             </div>
 
             {/* Mobile & Tablet Controls: Language Switcher + Theme + Menu Button */}
