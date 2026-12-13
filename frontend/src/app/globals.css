@@ -167,3 +167,89 @@ body {
   border-color: rgba(104, 145, 43, 0.45) !important;
 }
 
+/* ============================================================
+   Royal Dark Emerald-Slate Theme (html.dark)
+   ============================================================ */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #071A13 !important;
+  color: #E7F2EC !important;
+}
+
+html.dark header {
+  background-color: rgba(7, 26, 19, 0.92) !important;
+  border-color: rgba(201, 162, 39, 0.22) !important;
+}
+
+html.dark main section,
+html.dark main > div {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: #0D291E !important;
+}
+
+html.dark .bg-\[\#F7FAF5\],
+html.dark .bg-\[\#F7FAF5\]\/60,
+html.dark .bg-\[\#F7FAF5\]\/95,
+html.dark .bg-\[\#F4F8F3\],
+html.dark .bg-\[\#F6F9F5\],
+html.dark .bg-\[\#F2F7F1\] {
+  background-color: #092017 !important;
+}
+
+html.dark .bg-\[\#EAF2E7\],
+html.dark .bg-\[\#EAF2E7\]\/80,
+html.dark .bg-\[\#EAF2E7\]\/60,
+html.dark .bg-\[\#EAF2E7\]\/50 {
+  background-color: #133A2A !important;
+}
+
+html.dark .bg-gradient-to-br,
+html.dark .bg-gradient-to-b,
+html.dark .bg-gradient-to-r {
+  background-image: none !important;
+  background-color: #0A2218 !important;
+}
+
+html.dark .text-\[\#1C2921\],
+html.dark .text-\[\#1C2921\]\/90,
+html.dark .text-\[\#1C2921\]\/80 {
+  color: #E7F2EC !important;
+}
+
+html.dark .text-\[\#4A5E52\] {
+  color: #A9C2B5 !important;
+}
+
+html.dark .text-\[\#0A5F42\] {
+  color: #6EE7B7 !important;
+}
+
+html.dark .border-\[\#DCE6D8\],
+html.dark .border-\[\#DCE6D8\]\/90,
+html.dark .border-\[\#DCE6D8\]\/80,
+html.dark .border-\[\#DCE6D8\]\/60 {
+  border-color: rgba(110, 231, 183, 0.16) !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #071A13 !important;
+  color: #E7F2EC !important;
+  border-color: rgba(110, 231, 183, 0.25) !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: rgba(169, 194, 181, 0.6) !important;
+}
+

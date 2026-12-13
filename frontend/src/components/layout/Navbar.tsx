@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { Dictionary, Locale } from "../../lib/types";
 import { siteConfig } from "../../lib/config";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { ThemeToggle } from "./ThemeToggle";
 import { Button } from "../ui/Button";
 import {
   Menu,
@@ -247,8 +248,8 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                 <span className="font-bold text-[15px] sm:text-lg text-[#0A5F42] brand-name leading-snug truncate sm:overflow-visible sm:whitespace-nowrap">
                   {dict.site.academyName}
                 </span>
-                <span className="text-[11px] text-[#4A5E52] hidden 2xl:block brand-tagline leading-snug max-w-[230px] truncate">
-                  {dict.site.tagline}
+                <span className="text-[11px] text-[#B08D57] hidden 2xl:block brand-tagline leading-snug whitespace-nowrap font-medium">
+                  {dict.site.academyNameArabic}
                 </span>
               </div>
             </Link>
@@ -262,48 +263,41 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                     key={link.href}
                     href={link.href}
                     onClick={() => handleTabClick(link.href)}
-                    className={`text-[13px] 2xl:text-sm font-semibold whitespace-nowrap transition-all px-2.5 py-1.5 rounded-lg relative ${
+                    className={`text-[13px] 2xl:text-sm font-semibold whitespace-nowrap transition-all px-3 py-1.5 rounded-full relative ${
                       active
-                        ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                        : "text-[#1C2921] hover:text-[#0A5F42] hover:bg-[#EAF2E7]/50"
+                        ? "text-[#0A5F42] bg-[#EAF2E7] shadow-2xs"
+                        : "text-[#1C2921] hover:text-[#0A5F42] hover:bg-[#EAF2E7]/60"
                     }`}
                   >
                     {link.label}
                     {active && (
-                      <span className="absolute bottom-0 inset-x-2.5 h-0.5 bg-[#008102] rounded-full" />
+                      <span className="absolute bottom-0.5 inset-x-3 h-0.5 bg-[#C9A227] rounded-full" />
                     )}
                   </Link>
                 );
               })}
             </nav>
 
-            {/* Desktop Right Action Island (Language Switcher, WhatsApp, Portal) */}
-            <div className="hidden xl:flex items-center gap-2 shrink-0">
+            {/* Desktop Right Action Island (Language Switcher, Dark Mode, Portal) */}
+            <div className="hidden xl:flex items-center gap-2.5 shrink-0">
               <LanguageSwitcher currentLocale={locale} />
+              <ThemeToggle />
 
               <Button
-                variant="whatsapp"
-                size="sm"
-                href={whatsappHref}
-                external={Boolean(siteConfig.whatsappNumber)}
-                icon={<MessageCircle className="w-4 h-4" />}
-              >
-                {dict.nav.whatsappConsult}
-              </Button>
-
-              <Button
-                variant="outline"
+                variant="primary"
                 size="sm"
                 href={portalHref}
                 icon={<User className="w-4 h-4" />}
+                className="rounded-full px-4 shadow-sm"
               >
                 {portalLabel}
               </Button>
             </div>
 
-            {/* Mobile & Tablet Controls: Language Switcher + Prominent Menu Button */}
+            {/* Mobile & Tablet Controls: Language Switcher + Theme + Menu Button */}
             <div className="flex items-center gap-1.5 sm:gap-2 xl:hidden shrink-0">
               <LanguageSwitcher currentLocale={locale} />
+              <ThemeToggle />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -360,21 +354,11 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
             </nav>
             <div className="flex flex-col gap-2.5 pt-3 border-t border-[#DCE6D8]">
               <Button
-                variant="whatsapp"
-                size="md"
-                href={whatsappHref}
-                external={Boolean(siteConfig.whatsappNumber)}
-                icon={<MessageCircle className="w-4 h-4" />}
-                className="w-full justify-center"
-              >
-                {dict.nav.whatsappConsult}
-              </Button>
-              <Button
-                variant="outline"
+                variant="primary"
                 size="md"
                 href={portalHref}
                 icon={<User className="w-4 h-4" />}
-                className="w-full justify-center"
+                className="w-full justify-center rounded-full"
               >
                 {portalLabel}
               </Button>
