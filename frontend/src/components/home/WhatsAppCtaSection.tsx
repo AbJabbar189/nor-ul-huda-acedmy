@@ -1,8 +1,7 @@
 import React from "react";
 import { Dictionary } from "../../lib/types";
 import { siteConfig } from "../../lib/config";
-import { Button } from "../ui/Button";
-import { MessageCircle, Clock, CheckCircle2, Sparkles } from "lucide-react";
+import { MessageCircle, ArrowUpRight, Clock, ShieldCheck } from "lucide-react";
 
 interface WhatsAppCtaSectionProps {
   dict: Dictionary;
@@ -10,69 +9,66 @@ interface WhatsAppCtaSectionProps {
 
 export const WhatsAppCtaSection: React.FC<WhatsAppCtaSectionProps> = ({ dict }) => {
   const whatsappHref = `https://wa.me/${siteConfig.whatsappNumber}?text=Assalam-o-Alaikum%2C%20I%20would%20like%20to%20inquire%20about%20Noorul%20Huda%20Academy%20courses.`;
+
   return (
-    <section id="contact" className="py-16 md:py-24 bg-[#F7FAF5]/60">
+    <section id="contact" className="py-16 md:py-24 bg-white">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl bg-white border border-[#DCE6D8] shadow-xl shadow-[#0A5F42]/5 overflow-hidden">
-          {/* Top Emerald Accent Bar */}
-          <div className="h-1.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#68912B] to-[#0A5F42]" />
+        <div className="relative rounded-3xl bg-[#063A28] border border-[#C9A227]/35 shadow-2xl shadow-[#063A28]/20 overflow-hidden">
+          {/* Top Gold Accent Bar */}
+          <div className="h-1 w-full bg-gradient-to-r from-[#0A5F42] via-[#C9A227] to-[#0A5F42]" />
 
-          {/* Soft Ambient Glow */}
-          <div className="absolute -top-24 -end-24 w-72 h-72 rounded-full bg-[#EAF2E7] blur-3xl opacity-80 pointer-events-none" />
-          <div className="absolute -bottom-24 -start-24 w-72 h-72 rounded-full bg-[#0A5F42]/5 blur-3xl pointer-events-none" />
+          {/* Soft Ambient Glows */}
+          <div className="absolute -top-24 -end-24 w-72 h-72 rounded-full bg-[#C9A227]/15 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -start-24 w-72 h-72 rounded-full bg-[#0A5F42]/60 blur-3xl pointer-events-none" />
 
-          <div className="relative px-6 py-10 sm:px-12 sm:py-14 text-center max-w-2xl mx-auto space-y-6">
-            {/* Icon Badge */}
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#EAF2E7] border border-[#68912B]/25 text-[#0A5F42] shadow-xs">
-              <MessageCircle className="w-7 h-7" />
+          <div className="relative px-6 py-12 sm:px-14 sm:py-16 text-center space-y-6">
+            {/* Subtle Gold Pill */}
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-[#C9A227]/40 text-xs font-semibold text-[#E3C878]">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>داخلہ و تعلیمی مشاورت</span>
             </div>
 
-            {/* Heading */}
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0A5F42] leading-snug py-1">
+            {/* Clean Single-Focus Heading */}
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-snug max-w-3xl mx-auto">
               {dict.ctaSection.title}
             </h2>
 
             {/* Description */}
-            <p className="text-base sm:text-lg text-[#4A5E52] leading-relaxed">
+            <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-2xl mx-auto">
               {dict.ctaSection.description}
             </p>
 
             {/* Primary CTA Buttons */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Button
-                variant="whatsapp"
-                size="lg"
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+              <a
                 href={whatsappHref}
-                external
-                icon={<MessageCircle className="w-5 h-5" />}
-                className="w-full sm:w-auto px-7 shadow-md hover:shadow-lg transition-shadow"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full bg-[#C9A227] hover:bg-[#d8b33c] text-[#063A28] font-bold text-sm shadow-lg transition-all hover:scale-[1.02]"
               >
-                {dict.ctaSection.whatsappButton}
-              </Button>
-              <Button
-                variant="outline"
-                size="lg"
+                <MessageCircle className="w-4 h-4 fill-current" />
+                <span>{dict.ctaSection.whatsappButton}</span>
+              </a>
+
+              <a
                 href={siteConfig.whatsappChannelUrl}
-                external
-                className="w-full sm:w-auto px-7 border-[#0A5F42]/30 text-[#0A5F42] hover:bg-[#EAF2E7]"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/25 text-white font-semibold text-sm backdrop-blur-xs transition-all"
               >
-                WhatsApp Channel
-              </Button>
+                <span>WhatsApp Channel</span>
+                <ArrowUpRight className="w-4 h-4 text-[#E3C878]" />
+              </a>
             </div>
 
-            {/* Clean Trust Pills */}
-            <div className="pt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-[#4A5E52]">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7FAF5] border border-[#DCE6D8]">
-                <Clock className="w-3.5 h-3.5 text-[#0A5F42]" />
+            {/* Single Clean Trust Line */}
+            <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-white/70">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[#C9A227]" />
                 <span>{dict.ctaSection.quickNotice}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7FAF5] border border-[#DCE6D8]">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#008102]" />
-                <span>مشاورت برائے داخلہ</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7FAF5] border border-[#DCE6D8]">
-                <Sparkles className="w-3.5 h-3.5 text-[#68912B]" />
-                <span>Admission Guidance</span>
+              <span dir="ltr" className="text-[#E3C878] font-medium">
+                {siteConfig.whatsappDisplay}
               </span>
             </div>
           </div>

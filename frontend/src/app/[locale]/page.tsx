@@ -7,8 +7,6 @@ import { HeroSection } from "../../components/home/HeroSection";
 import { StatsSection } from "../../components/home/StatsSection";
 import { CoursesSection } from "../../components/home/CoursesSection";
 import { AboutSection } from "../../components/home/AboutSection";
-import { MethodologySection } from "../../components/home/MethodologySection";
-import { FacultySection } from "../../components/home/FacultySection";
 import { TestimonialsSection } from "../../components/home/TestimonialsSection";
 import { WhatsAppCtaSection } from "../../components/home/WhatsAppCtaSection";
 
@@ -37,8 +35,6 @@ export default async function LocalizedHomePage({
       <StatsSection dict={dict} locale={currentLocale} />
       <CoursesSection dict={dict} locale={currentLocale} />
       <AboutSection dict={dict} />
-      <MethodologySection dict={dict} />
-      <FacultySection dict={dict} />
       <TestimonialsSection dict={dict} />
       <WhatsAppCtaSection dict={dict} />
     </>
