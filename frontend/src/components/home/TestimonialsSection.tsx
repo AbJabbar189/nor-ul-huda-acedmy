@@ -89,7 +89,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ dict }
           {studentReviews.map((review) => (
             <article
               key={review.id}
-              className="card-zoom relative flex flex-col justify-between rounded-3xl bg-white border border-[#DCE6D8] border-t-4 border-t-[#C9A227] p-7 sm:p-8 shadow-lg shadow-[#0A5F42]/6 group"
+              className="card-zoom relative flex flex-col justify-between rounded-2xl sm:rounded-3xl bg-white border border-[#DCE6D8] border-t-4 border-t-[#C9A227] p-5 sm:p-8 shadow-lg shadow-[#0A5F42]/6 group"
             >
               {/* Top Row: Stars & Quote Icon */}
               <div className="flex items-center justify-between gap-3 mb-5">
@@ -114,9 +114,9 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ dict }
               </p>
 
               {/* Student Footer */}
-              <div className="pt-5 border-t border-[#DCE6D8] flex items-center justify-between gap-4">
+              <div className="pt-4 sm:pt-5 border-t border-[#DCE6D8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-[#063A28] ring-2 ring-[#C9A227]/45 text-[#E3C878] flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#063A28] ring-2 ring-[#C9A227]/45 text-[#E3C878] flex items-center justify-center font-bold text-sm sm:text-base shrink-0 shadow-xs">
                     {review.initials}
                   </div>
                   <div className="min-w-0">
@@ -133,7 +133,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ dict }
                   </div>
                 </div>
 
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EAF2E7] text-[#0A5F42] text-[11px] font-semibold border border-[#DCE6D8] shrink-0">
+                <span className="inline-flex self-start sm:self-auto items-center gap-1 px-2.5 py-1 rounded-full bg-[#EAF2E7] text-[#0A5F42] text-[11px] font-semibold border border-[#DCE6D8] shrink-0">
                   <GraduationCap className="w-3.5 h-3.5 text-[#C9A227]" />
                   <span>{review.course}</span>
                 </span>

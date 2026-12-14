@@ -296,27 +296,21 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
               </Link>
             </div>
 
-            {/* Mobile & Tablet Controls: Language Switcher + Theme + Menu Button */}
-            <div className="flex items-center gap-1.5 sm:gap-2 xl:hidden shrink-0">
-              <LanguageSwitcher currentLocale={locale} />
+            {/* Mobile & Tablet Controls: Theme + Prominent Menu Button */}
+            <div className="flex items-center gap-2 xl:hidden shrink-0">
               <ThemeToggle />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:p-2 rounded-lg bg-[#EAF2E7] border border-[#0A5F42]/25 text-[#0A5F42] hover:bg-[#DCEBD6] focus:outline-none focus:ring-2 focus:ring-[#0A5F42] shrink-0 transition-colors"
+                className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:h-auto sm:gap-1.5 sm:px-3 sm:py-2 rounded-full bg-[#EAF2E7] border border-[#0A5F42]/25 text-[#0A5F42] hover:bg-[#DCEBD6] focus:outline-none focus:ring-2 focus:ring-[#0A5F42] shrink-0 transition-colors"
                 aria-expanded={mobileMenuOpen}
                 aria-label="Toggle navigation menu"
               >
                 {mobileMenuOpen ? (
-                  <X className="w-5 h-5 sm:w-6 sm:h-6" />
+                  <X className="w-5 h-5" />
                 ) : (
-                  <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
+                  <Menu className="w-5 h-5" />
                 )}
-                <span className="text-xs font-bold sm:hidden">
-                  {mobileMenuOpen
-                    ? (locale === "ur" ? "بند" : locale === "ar" ? "إغلاق" : "Close")
-                    : (locale === "ur" ? "مینیو" : locale === "ar" ? "القائمة" : "Menu")}
-                </span>
               </button>
             </div>
           </div>
@@ -324,7 +318,15 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
 
         {/* Mobile & Tablet Drawer */}
         {mobileMenuOpen && (
-          <div className="xl:hidden border-t border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-3 pb-6 shadow-2xl max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain">
+          <div className="xl:hidden border-t border-[#DCE6D8] bg-[#F7FAF5] px-4 pt-4 pb-6 shadow-2xl max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain">
+            {/* Language Switcher inside Mobile Menu for clean, uncrowded header */}
+            <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-[#DCE6D8]">
+              <span className="text-xs font-semibold text-[#4A5E52]">
+                {locale === "ur" ? "زبان" : locale === "ar" ? "اللغة" : "Language"}
+              </span>
+              <LanguageSwitcher currentLocale={locale} />
+            </div>
+
             <nav className="flex flex-col gap-1.5 pb-4" aria-label="Mobile Navigation">
               {navLinks.map((link) => {
                 const active = isLinkActive(link.href);

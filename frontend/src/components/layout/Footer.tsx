@@ -19,8 +19,8 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
       {/* Soft Ambient Glow */}
       <div className="absolute top-0 end-0 w-96 h-96 bg-[#0A5F42]/40 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 relative">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 relative">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10">
           {/* Col 1: Brand & Identity */}
           <div className="space-y-4">
             <Link href={`/${locale}`} className="flex items-center gap-3">

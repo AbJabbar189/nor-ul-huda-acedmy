@@ -160,11 +160,13 @@ body {
   will-change: transform;
 }
 
-.card-zoom:hover,
-.hover-zoom-card:hover {
-  transform: translateY(-4px) scale(1.03);
-  box-shadow: 0 16px 32px -6px rgba(10, 95, 66, 0.12), 0 8px 16px -4px rgba(0, 0, 0, 0.04) !important;
-  border-color: rgba(104, 145, 43, 0.45) !important;
+@media (hover: hover) and (pointer: fine) {
+  .card-zoom:hover,
+  .hover-zoom-card:hover {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 16px 32px -6px rgba(10, 95, 66, 0.12), 0 8px 16px -4px rgba(0, 0, 0, 0.04) !important;
+    border-color: rgba(104, 145, 43, 0.45) !important;
+  }
 }
 
 /* ============================================================
