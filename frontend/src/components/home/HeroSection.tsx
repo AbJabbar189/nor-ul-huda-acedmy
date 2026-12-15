@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Dictionary, Locale } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import { ArabicWatermark } from "../ui/ArabicWatermark";
 import { siteConfig } from "../../lib/config";
 import { BookOpen, ShieldCheck, Award, MessageCircle, ArrowRight, ArrowLeft } from "lucide-react";
 
@@ -25,6 +26,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
       <div className="absolute -top-32 -end-32 w-96 h-96 rounded-full bg-[#C9A227]/10 blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 -start-24 w-96 h-96 rounded-full bg-[#0A5F42]/8 blur-3xl pointer-events-none" />
       <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#0A5F42_1px,transparent_1px)] [background-size:28px_28px]" />
+      <ArabicWatermark variant="hero" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
