@@ -111,22 +111,10 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
   const handleTabClick = (href: string) => {
     setCurrentPath(href);
     setMobileMenuOpen(false);
-
-    // Auto-hide only on desktop mouse viewports (>= 1280px with fine pointer);
-    // mobile/tablet viewports keep the top bar & menu button accessible at all times.
-    const isDesktopMouse =
-      typeof window !== "undefined" &&
-      window.innerWidth >= 1280 &&
-      window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
-    if (isDesktopMouse) {
-      autoHideActiveRef.current = true;
-      hideCooldownUntilRef.current = Date.now() + 700;
-      movedBelowAfterClickRef.current = false;
-      isHoveringHeaderRef.current = false;
-      setHasAutoHiddenOnce(true);
-      setIsHeaderHidden(true);
-    }
+    // Keep top navigation bar permanently visible at all times
+    autoHideActiveRef.current = false;
+    setHasAutoHiddenOnce(false);
+    setIsHeaderHidden(false);
   };
 
   const isLinkActive = (href: string) => {
@@ -240,7 +228,7 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
                   alt="Noorul Huda Academy Official Logo"
                   width={44}
                   height={44}
-                  className="object-contain w-full h-full"
+                  className="object-contain w-full h-full rounded-full"
                   priority
                 />
               </div>

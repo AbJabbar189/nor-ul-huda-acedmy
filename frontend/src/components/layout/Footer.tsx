@@ -30,7 +30,7 @@ export const Footer: React.FC<FooterProps> = ({ dict, locale }) => {
                   alt="Noorul Huda Academy Logo"
                   width={48}
                   height={48}
-                  className="object-contain w-full h-full"
+                  className="object-contain w-full h-full rounded-full"
                 />
               </div>
               <div className="flex flex-col justify-center brand-text-container">

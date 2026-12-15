@@ -83,13 +83,13 @@ export default async function LoginPage({
           </div>
 
           <div className="relative z-10 my-8 space-y-4">
-            <div className="w-24 h-24 mx-auto rounded-full bg-white p-2.5 shadow-xl ring-2 ring-[#C9A227]/70 ring-offset-4 ring-offset-[#063A28] flex items-center justify-center">
+            <div className="w-24 h-24 mx-auto rounded-full overflow-hidden bg-white p-2.5 shadow-xl ring-2 ring-[#C9A227]/70 ring-offset-4 ring-offset-[#063A28] flex items-center justify-center">
               <Image
                 src="/brand/logo.jpg"
                 alt="Noorul Huda Academy"
                 width={84}
                 height={84}
-                className="object-contain"
+                className="object-contain w-full h-full rounded-full"
               />
             </div>
 

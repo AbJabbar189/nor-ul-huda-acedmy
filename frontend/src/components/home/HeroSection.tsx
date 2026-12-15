@@ -90,13 +90,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ dict, locale }) => {
             <div className="card-zoom relative w-full max-w-md rounded-3xl bg-white border border-[#DCE6D8] shadow-xl shadow-[#0A5F42]/8 overflow-hidden text-center">
               <div className="h-1.5 w-full bg-gradient-to-r from-[#0A5F42] via-[#C9A227] to-[#0A5F42]" />
               <div className="p-6 sm:p-8 space-y-4 sm:space-y-5">
-                <div className="relative w-36 h-36 sm:w-52 sm:h-52 mx-auto rounded-full bg-gradient-to-br from-[#F7FAF5] to-white p-3 sm:p-4 shadow-md ring-2 ring-[#C9A227]/35 ring-offset-4 ring-offset-white flex items-center justify-center">
+                <div className="relative w-36 h-36 sm:w-52 sm:h-52 mx-auto rounded-full overflow-hidden bg-white p-3 sm:p-4 shadow-md ring-2 ring-[#C9A227]/35 ring-offset-4 ring-offset-white flex items-center justify-center">
                   <Image
                     src="/brand/logo.jpg"
                     alt="Noorul Huda Academy Official Identity"
                     width={220}
                     height={220}
-                    className="object-contain w-full h-full"
+                    className="object-contain w-full h-full rounded-full mix-blend-multiply"
                     priority
                   />
                 </div>
