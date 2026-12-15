@@ -48,7 +48,7 @@ test('Stage 6.4.2 — API Client & CSRF Security Suite', async (t) => {
     });
 
     assert.equal(result.id, 'course-123');
-    assert.equal(capturedUrl, 'http://localhost:8000/api/v1/lms/admin/courses');
+    assert.equal(capturedUrl, '/api/v1/lms/admin/courses');
     assert.equal(capturedOptions.credentials, 'include');
     assert.equal(capturedOptions.headers.get('X-CSRF-Token'), TEST_CSRF_TOKEN);
     assert.equal(capturedOptions.headers.get('Content-Type'), 'application/json');

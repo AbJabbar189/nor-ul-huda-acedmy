@@ -95,7 +95,7 @@ class ArticlePayload(BaseModel):
     slug: str = Field(..., min_length=2)
     category: str = Field(..., min_length=2)
     summary: str = Field(..., min_length=5)
-    content: List[str] = Field(..., min_items=1)
+    content: List[str] = Field(..., min_length=1)
     read_time: str = Field(default="5 منٹ")
     language: str = Field(default="ur")
     is_draft: bool = Field(default=False)
