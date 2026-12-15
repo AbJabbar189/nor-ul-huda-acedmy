@@ -1,7 +1,6 @@
 import React from "react";
 import { Dictionary } from "../../lib/types";
 import { Badge } from "../ui/Badge";
-import { ArabicWatermark } from "../ui/ArabicWatermark";
 import { Quote, Star, MapPin, GraduationCap, CheckCircle2 } from "lucide-react";
 
 interface TestimonialsSectionProps {
@@ -68,7 +67,6 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ dict }
       {/* Subtle Ambient Accent */}
       <div className="absolute -top-24 -end-24 w-80 h-80 rounded-full bg-[#C9A227]/8 blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 -start-24 w-80 h-80 rounded-full bg-[#0A5F42]/6 blur-3xl pointer-events-none" />
-      <ArabicWatermark variant="light" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
         {/* Section Header */}

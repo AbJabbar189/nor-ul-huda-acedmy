@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="320" viewBox="0 0 440 320">
+  <g font-family="Amiri, 'Noto Naskh Arabic', serif" font-size="38" fill="#E3C878" fill-opacity="0.06" text-anchor="middle" dominant-baseline="middle">
+    <text x="38" y="42" transform="rotate(-12 38 42)">ص</text>
+    <text x="118" y="34" transform="rotate(8 118 34)">ل</text>
+    <text x="200" y="50" transform="rotate(-6 200 50)">ع</text>
+    <text x="282" y="36" transform="rotate(14 282 36)">ن</text>
+    <text x="364" y="48" transform="rotate(-10 364 48)">ذ</text>
+    <text x="418" y="30" transform="rotate(7 418 30)">ق</text>
+
+    <text x="64" y="114" transform="rotate(10 64 114)">ف</text>
+    <text x="148" y="122" transform="rotate(-11 148 122)">ب</text>
+    <text x="232" y="108" transform="rotate(6 232 108)">ح</text>
+    <text x="316" y="120" transform="rotate(-14 316 120)">و</text>
+    <text x="394" y="106" transform="rotate(9 394 106)">م</text>
+
+    <text x="30" y="192" transform="rotate(7 30 192)">ض</text>
+    <text x="112" y="186" transform="rotate(-8 112 186)">غ</text>
+    <text x="196" y="198" transform="rotate(12 196 198)">س</text>
+    <text x="278" y="184" transform="rotate(-7 278 184)">ل</text>
+    <text x="358" y="196" transform="rotate(11 358 196)">ي</text>
+    <text x="422" y="182" transform="rotate(-9 422 182)">ك</text>
+
+    <text x="72" y="268" transform="rotate(-9 72 268)">ش</text>
+    <text x="158" y="276" transform="rotate(11 158 276)">ر</text>
+    <text x="242" y="262" transform="rotate(-12 242 262)">ض</text>
+    <text x="326" y="274" transform="rotate(8 326 274)">ف</text>
+    <text x="404" y="264" transform="rotate(-6 404 264)">ط</text>
+  </g>
+</svg>

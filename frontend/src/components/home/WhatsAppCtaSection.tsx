@@ -2,7 +2,6 @@ import React from "react";
 import { Dictionary } from "../../lib/types";
 import { siteConfig } from "../../lib/config";
 import { MessageCircle, ArrowUpRight, Clock, ShieldCheck } from "lucide-react";
-import { ArabicWatermark } from "../ui/ArabicWatermark";
 
 interface WhatsAppCtaSectionProps {
   dict: Dictionary;
@@ -21,7 +20,6 @@ export const WhatsAppCtaSection: React.FC<WhatsAppCtaSectionProps> = ({ dict }) 
           {/* Soft Ambient Glows */}
           <div className="absolute -top-24 -end-24 w-72 h-72 rounded-full bg-[#C9A227]/15 blur-3xl pointer-events-none" />
           <div className="absolute -bottom-24 -start-24 w-72 h-72 rounded-full bg-[#0A5F42]/60 blur-3xl pointer-events-none" />
-          <ArabicWatermark variant="cta" />
 
           <div className="relative px-5 py-9 sm:px-14 sm:py-16 text-center space-y-5 sm:space-y-6">
             {/* Subtle Gold Pill */}

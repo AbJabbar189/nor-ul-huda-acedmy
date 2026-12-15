@@ -8,7 +8,6 @@ import { siteConfig } from "../../../lib/config";
 import { ShieldCheck, ArrowRight, ArrowLeft, MessageCircle, Loader2 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { LoginForm } from "../../../components/forms/LoginForm";
-import { ArabicWatermark } from "../../../components/ui/ArabicWatermark";
 
 export function generateStaticParams() {
   return [{ locale: "ur" }, { locale: "ar" }, { locale: "en" }];
@@ -64,7 +63,6 @@ export default async function LoginPage({
       {/* Soft Ambient Glows */}
       <div className="absolute -top-24 -start-24 w-96 h-96 rounded-full bg-[#0A5F42]/8 blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 -end-24 w-96 h-96 rounded-full bg-[#C9A227]/12 blur-3xl pointer-events-none" />
-      <ArabicWatermark variant="light" />
 
       <div className="relative w-full max-w-4xl rounded-3xl overflow-hidden bg-white border border-[#DCE6D8] shadow-2xl shadow-[#0A5F42]/12 grid grid-cols-1 md:grid-cols-12">
         {/* Left Royal Emerald Brand Showcase */}
