@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../../lib/auth-context";
 import { Locale } from "../../lib/types";
-import { ShieldAlert, Loader2 } from "lucide-react";
+import { ShieldAlert, Loader2, KeyRound, LogOut } from "lucide-react";
+import { ChangePasswordModal } from "./ChangePasswordModal";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -14,7 +15,8 @@ interface ProtectedRouteProps {
 }
 
 function ProtectedRouteContent({ children, allowedRoles, locale }: ProtectedRouteProps) {
-  const { user, isLoading, isAuthenticated } = useAuth();
+  const { user, isLoading, isAuthenticated, logout } = useAuth();
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -72,7 +74,57 @@ function ProtectedRouteContent({ children, allowedRoles, locale }: ProtectedRout
     }
   }
 
-  return <>{children}</>;
+  const isRtl = locale === "ur" || locale === "ar";
+  const accountLabels = {
+    ur: { changePwd: "پاس ورڈ بدلیں", signOut: "لاگ آؤٹ" },
+    ar: { changePwd: "تغيير كلمة المرور", signOut: "تسجيل الخروج" },
+    en: { changePwd: "Change Password", signOut: "Sign Out" },
+  }[locale];
+
+  return (
+    <>
+      <div
+        dir={isRtl ? "rtl" : "ltr"}
+        className="bg-[#F4F8F3] border-b border-[#DCE6D8] px-4 sm:px-6 lg:px-8 py-2"
+      >
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-[#4A5E52]">
+            <span className="font-bold text-[#0A5F42]">{user.full_name}</span>
+            <span className="hidden sm:inline text-[#4A5E52]/70" dir="ltr">
+              ({user.email})
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsPasswordModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#DCE6D8] text-[#0A5F42] font-semibold hover:bg-[#EAF2E7] hover:border-[#C9A227]/50 transition-colors"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#C9A227]" />
+              <span>{accountLabels.changePwd}</span>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                router.replace(`/${locale}/login`);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#DCE6D8] text-[#4A5E52] hover:text-red-700 hover:border-red-200 hover:bg-red-50 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{accountLabels.signOut}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      {children}
+      <ChangePasswordModal
+        locale={locale}
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+      />
+    </>
+  );
 }
 
 export function ProtectedRoute(props: ProtectedRouteProps) {

@@ -4,7 +4,8 @@ import React, { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
 import { Locale } from "../../lib/types";
-import { LogIn, Loader2, AlertCircle, Eye, EyeOff, GraduationCap, BookOpen, ShieldCheck, LogOut, ArrowRight, ArrowLeft } from "lucide-react";
+import { apiFetch } from "../../lib/api-client";
+import { LogIn, UserPlus, Loader2, AlertCircle, Eye, EyeOff, GraduationCap, BookOpen, ShieldCheck, LogOut, ArrowRight, ArrowLeft } from "lucide-react";
 import { Button } from "../ui/Button";
 
 /**
@@ -64,6 +65,8 @@ export function LoginForm({ locale }: LoginFormProps) {
   const redirectParam = searchParams.get("redirect");
 
   const [selectedRoleTab, setSelectedRoleTab] = useState<"STUDENT" | "TEACHER" | "ADMIN">("STUDENT");
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -109,6 +112,13 @@ export function LoginForm({ locale }: LoginFormProps) {
       passwordPlaceholder: "••••••••",
       submit: "پورٹل میں لاگ ان کریں",
       submitting: "تصدیق کی جا رہی ہے...",
+      registerTab: "نیا اکاؤنٹ بنائیں",
+      loginTab: "لاگ ان",
+      fullName: "مکمل نام",
+      fullNamePlaceholder: "اپنا مکمل نام لکھیں",
+      registerSubmit: "طالب علم اکاؤنٹ بنائیں",
+      registerSubmitting: "اکاؤنٹ بنایا جا رہا ہے...",
+      registerError: "اکاؤنٹ بنانے میں مسئلہ پیش آیا۔ براہِ کرم دوبارہ کوشش کریں۔",
       slowHint: "سرور آن ہو رہا ہے، براہِ کرم 10–30 سیکنڈ انتظار فرمائیں...",
       defaultError: "ای میل یا پاس ورڈ درست نہیں ہے۔",
       alreadyInTitle: "آپ پہلے سے لاگ ان ہیں",
@@ -128,6 +138,13 @@ export function LoginForm({ locale }: LoginFormProps) {
       passwordPlaceholder: "••••••••",
       submit: "تسجيل الدخول إلى البوابة",
       submitting: "جارٍ التحقق...",
+      registerTab: "إنشاء حساب جديد",
+      loginTab: "تسجيل الدخول",
+      fullName: "الاسم الكامل",
+      fullNamePlaceholder: "أدخل اسمك الكامل",
+      registerSubmit: "إنشاء حساب طالب",
+      registerSubmitting: "جارٍ إنشاء الحساب...",
+      registerError: "تعذر إنشاء الحساب. يرجى المحاولة مرة أخرى.",
       slowHint: "جارٍ تشغيل الخادم، يرجى الانتظار بضع ثوانٍ...",
       defaultError: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
       alreadyInTitle: "أنت مسجل الدخول بالفعل",
@@ -147,6 +164,13 @@ export function LoginForm({ locale }: LoginFormProps) {
       passwordPlaceholder: "••••••••",
       submit: "Sign In to Portal",
       submitting: "Signing in...",
+      registerTab: "Create Account",
+      loginTab: "Sign In",
+      fullName: "Full Name",
+      fullNamePlaceholder: "Enter your full name",
+      registerSubmit: "Create Student Account",
+      registerSubmitting: "Creating account...",
+      registerError: "Could not create account. Please try again.",
       slowHint: "Server is waking up, please wait a few seconds...",
       defaultError: "Invalid email or password.",
       alreadyInTitle: "You are already signed in",
@@ -218,6 +242,18 @@ export function LoginForm({ locale }: LoginFormProps) {
 
     try {
       const cleanEmail = email.trim().toLowerCase();
+
+      if (selectedRoleTab === "STUDENT" && isRegisterMode) {
+        await apiFetch("/api/v1/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            full_name: fullName.trim(),
+            email: cleanEmail,
+            password,
+          }),
+        });
+      }
+
       const res = await login(cleanEmail, password);
       if (!res.success) {
         setError(res.error || labels.defaultError);
@@ -236,8 +272,13 @@ export function LoginForm({ locale }: LoginFormProps) {
       } else {
         router.replace(`/${locale}/portal/student`);
       }
-    } catch {
-      setError(labels.defaultError);
+    } catch (err: any) {
+      setError(
+        err?.detail ||
+          (selectedRoleTab === "STUDENT" && isRegisterMode
+            ? labels.registerError
+            : labels.defaultError)
+      );
       setIsSubmitting(false);
     }
   };
@@ -260,7 +301,11 @@ export function LoginForm({ locale }: LoginFormProps) {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSelectedRoleTab(tab.id)}
+                onClick={() => {
+                  setSelectedRoleTab(tab.id);
+                  if (tab.id !== "STUDENT") setIsRegisterMode(false);
+                  setError(null);
+                }}
                 className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-full text-xs font-bold transition-all ${
                   active
                     ? "bg-[#063A28] text-white shadow-xs ring-1 ring-[#C9A227]/50"
@@ -278,10 +323,61 @@ export function LoginForm({ locale }: LoginFormProps) {
         </p>
       </div>
 
+      {/* Student Sign In / Create Account Mode Switch */}
+      {selectedRoleTab === "STUDENT" && (
+        <div className="flex items-center justify-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setIsRegisterMode(false);
+              setError(null);
+            }}
+            className={`px-3.5 py-1 rounded-full font-semibold border transition-colors ${
+              !isRegisterMode
+                ? "bg-[#EAF2E7] border-[#0A5F42]/40 text-[#0A5F42]"
+                : "border-transparent text-[#4A5E52] hover:text-[#0A5F42]"
+            }`}
+          >
+            {labels.loginTab}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsRegisterMode(true);
+              setError(null);
+            }}
+            className={`px-3.5 py-1 rounded-full font-semibold border transition-colors ${
+              isRegisterMode
+                ? "bg-[#EAF2E7] border-[#0A5F42]/40 text-[#0A5F42]"
+                : "border-transparent text-[#4A5E52] hover:text-[#0A5F42]"
+            }`}
+          >
+            {labels.registerTab}
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {selectedRoleTab === "STUDENT" && isRegisterMode && (
+        <div>
+          <label className="block text-xs font-semibold text-[#1C2921] mb-1.5">
+            {labels.fullName}
+          </label>
+          <input
+            type="text"
+            required
+            minLength={2}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder={labels.fullNamePlaceholder}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F9F5] border border-[#DCE6D8] text-sm text-[#1C2921] placeholder:text-[#4A5E52]/50 focus:outline-hidden focus:ring-2 focus:ring-[#0A5F42] focus:bg-white transition-all"
+          />
         </div>
       )}
 
@@ -337,10 +433,24 @@ export function LoginForm({ locale }: LoginFormProps) {
           variant="primary"
           size="md"
           disabled={isSubmitting}
-          icon={isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+          icon={
+            isSubmitting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : selectedRoleTab === "STUDENT" && isRegisterMode ? (
+              <UserPlus className="w-4 h-4" />
+            ) : (
+              <LogIn className="w-4 h-4" />
+            )
+          }
           className="w-full justify-center"
         >
-          {isSubmitting ? labels.submitting : labels.submit}
+          {isSubmitting
+            ? selectedRoleTab === "STUDENT" && isRegisterMode
+              ? labels.registerSubmitting
+              : labels.submitting
+            : selectedRoleTab === "STUDENT" && isRegisterMode
+            ? labels.registerSubmit
+            : labels.submit}
         </Button>
       </div>
     </form>

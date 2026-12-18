@@ -6,6 +6,7 @@ from app.config import settings
 from app.core.csrf import verify_csrf_token
 from app.core.rate_limit import check_login_rate_limit, check_reset_rate_limit
 from app.core.rbac import get_current_user
+from app.core.security import hash_password, verify_password
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import UserRead
@@ -34,6 +35,11 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(min_length=8)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, description="Minimum 8 characters")
 
 
 # Cookie Helpers
@@ -302,4 +308,34 @@ async def reset_password(
     return {
         "status": "success",
         "message": "Password has been successfully reset. Please log in with your new credentials.",
+    }
+
+
+@router.post(
+    "/change-password",
+    summary="Change Current User Password",
+    dependencies=[Depends(verify_csrf_token)],
+)
+async def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Allow an authenticated student, teacher, or admin to update their own password."""
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+    if payload.current_password == payload.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from current password.",
+        )
+
+    current_user.password_hash = hash_password(payload.new_password)
+    await db.commit()
+    return {
+        "status": "success",
+        "message": "Password changed successfully.",
     }
