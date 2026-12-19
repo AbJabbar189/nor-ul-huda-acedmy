@@ -165,6 +165,17 @@ export const Navbar: React.FC<NavbarProps> = ({ dict, locale }) => {
     ? `https://wa.me/${siteConfig.whatsappNumber}?text=Assalamu%20Alaikum%20Noorul%20Huda%20Academy`
     : `/${locale}/contact`;
 
+  const isPortalRoute =
+    currentPath.startsWith(`/${locale}/portal`) || currentPath.includes("/portal/");
+
+  if (isPortalRoute) {
+    return (
+      <Suspense fallback={null}>
+        <ActivePathSync onPathChange={setCurrentPath} />
+      </Suspense>
+    );
+  }
+
   return (
     <>
       <Suspense fallback={null}>
