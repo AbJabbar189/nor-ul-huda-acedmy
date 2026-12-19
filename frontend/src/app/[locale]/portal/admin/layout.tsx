@@ -33,43 +33,29 @@ function AdminNavLinks({
   const isInquiriesActive = pathname.startsWith(`/${locale}/portal/admin/inquiries`);
   const isTestimonialsActive = pathname.startsWith(`/${locale}/portal/admin/testimonials`);
 
+  const linkClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+      active
+        ? "bg-[#0A5F42] text-white shadow-sm shadow-[#0A5F42]/20"
+        : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#EAF2E7]/70"
+    }`;
+
   return (
-    <div className="flex items-center gap-1 sm:gap-2">
+    <div className="flex items-center gap-1.5 overflow-x-auto py-1">
       {canReviewCourses && (
         <>
-          <Link
-            href={`/${locale}/portal/admin`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isReviewsActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <ClipboardCheck className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin`} className={linkClass(isReviewsActive)}>
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.reviewQueue}</span>
           </Link>
 
-          <Link
-            href={`/${locale}/portal/admin/articles`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isArticlesActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin/articles`} className={linkClass(isArticlesActive)}>
+            <FileText className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.articles}</span>
           </Link>
 
-          <Link
-            href={`/${locale}/portal/admin/staff`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isStaffActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin/staff`} className={linkClass(isStaffActive)}>
+            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.staff}</span>
           </Link>
         </>
@@ -77,27 +63,13 @@ function AdminNavLinks({
 
       {canManageInquiries && (
         <>
-          <Link
-            href={`/${locale}/portal/admin/inquiries`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isInquiriesActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin/inquiries`} className={linkClass(isInquiriesActive)}>
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.inquiries}</span>
           </Link>
 
-          <Link
-            href={`/${locale}/portal/admin/testimonials`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isTestimonialsActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin/testimonials`} className={linkClass(isTestimonialsActive)}>
+            <Star className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.testimonials}</span>
           </Link>
         </>
@@ -105,27 +77,13 @@ function AdminNavLinks({
 
       {canManageFinance && (
         <>
-          <Link
-            href={`/${locale}/portal/admin/payments`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isPaymentsActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <CreditCard className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin/payments`} className={linkClass(isPaymentsActive)}>
+            <CreditCard className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.payments}</span>
           </Link>
 
-          <Link
-            href={`/${locale}/portal/admin/payment-accounts`}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              isAccountsActive
-                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-            }`}
-          >
-            <Landmark className="w-3.5 h-3.5" />
+          <Link href={`/${locale}/portal/admin/payment-accounts`} className={linkClass(isAccountsActive)}>
+            <Landmark className="w-3.5 h-3.5 shrink-0" />
             <span>{navLabels.paymentAccounts}</span>
           </Link>
         </>
@@ -237,11 +195,11 @@ export default function AdminPortalLayout({
     >
       <div className="min-h-screen bg-[#F6F9F5] flex flex-col" dir={isRtl ? "rtl" : "ltr"}>
         {/* Top Administrative Navigation Bar */}
-        <header className="bg-white border-b border-[#DCE6D8] sticky top-0 z-30 shadow-xs">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-3">
+        <header className="bg-white/95 backdrop-blur-md border-b border-[#DCE6D8] sticky top-0 z-30 shadow-xs">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 shrink-0">
               <Link href={`/${locale}`} className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-white p-1 border border-[#DCE6D8] flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full bg-white p-1 border border-[#DCE6D8] flex items-center justify-center shrink-0">
                   <Image
                     src="/brand/logo.jpg"
                     alt="Noorul Huda Academy"
@@ -251,17 +209,17 @@ export default function AdminPortalLayout({
                   />
                 </div>
                 <div className="hidden sm:block">
-                  <span className="font-extrabold text-[#0A5F42] text-sm sm:text-base leading-tight block">
+                  <span className="font-extrabold text-[#0A5F42] text-sm sm:text-base leading-tight block whitespace-nowrap">
                     {locale === "en" ? "Noorul Huda Academy" : "نور الہدیٰ اکیڈمی"}
                   </span>
-                  <span className="text-[11px] font-semibold text-[#4A5E52] block">
+                  <span className="text-[11px] font-semibold text-[#C9A227] block whitespace-nowrap">
                     {navLabels.portalTitle}
                   </span>
                 </div>
               </Link>
             </div>
 
-            <nav className="flex items-center gap-1 sm:gap-2">
+            <nav className="flex items-center gap-2 min-w-0 flex-1 justify-end">
               <Suspense fallback={<div className="h-8 w-32" />}>
                 <AdminNavLinks
                   locale={locale}
@@ -274,33 +232,11 @@ export default function AdminPortalLayout({
 
               <Link
                 href={`/${locale}`}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#0A5F42] bg-[#F4F8F3] border border-[#DCE6D8] hover:bg-[#EAF2E7] whitespace-nowrap shrink-0 transition-colors"
               >
-                <Home className="w-3.5 h-3.5" />
+                <Home className="w-3.5 h-3.5 text-[#C9A227]" />
                 <span>{navLabels.home}</span>
               </Link>
-
-              <div className="h-5 w-px bg-[#DCE6D8] mx-1" />
-
-              {/* Administrative Identity & Logout */}
-              <div className="flex items-center gap-2">
-                <div className="text-end hidden sm:block">
-                  <div className="text-xs font-bold text-[#1C2921] truncate max-w-[150px]">
-                    {user?.full_name || user?.email}
-                  </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">
-                    <ShieldCheck className="w-3 h-3" />
-                    <span>{getRoleLabel()}</span>
-                  </span>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  title={navLabels.logout}
-                  className="p-2 rounded-lg text-[#4A5E52] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
             </nav>
           </div>
         </header>
