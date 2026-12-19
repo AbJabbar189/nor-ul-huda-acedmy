@@ -7,7 +7,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../../../../lib/auth-context";
 import { ProtectedRoute } from "../../../../components/auth/ProtectedRoute";
 import { Locale } from "../../../../lib/types";
-import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare, GraduationCap, FileText } from "lucide-react";
+import { ClipboardCheck, LogOut, Home, ShieldCheck, CreditCard, Landmark, MessageSquare, GraduationCap, FileText, Star } from "lucide-react";
 
 function AdminNavLinks({
   locale,
@@ -31,6 +31,7 @@ function AdminNavLinks({
   const isPaymentsActive = pathname.startsWith(`/${locale}/portal/admin/payments`);
   const isAccountsActive = pathname.startsWith(`/${locale}/portal/admin/payment-accounts`);
   const isInquiriesActive = pathname.startsWith(`/${locale}/portal/admin/inquiries`);
+  const isTestimonialsActive = pathname.startsWith(`/${locale}/portal/admin/testimonials`);
 
   return (
     <div className="flex items-center gap-1 sm:gap-2">
@@ -75,17 +76,31 @@ function AdminNavLinks({
       )}
 
       {canManageInquiries && (
-        <Link
-          href={`/${locale}/portal/admin/inquiries`}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            isInquiriesActive
-              ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
-              : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
-          }`}
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>{navLabels.inquiries}</span>
-        </Link>
+        <>
+          <Link
+            href={`/${locale}/portal/admin/inquiries`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isInquiriesActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>{navLabels.inquiries}</span>
+          </Link>
+
+          <Link
+            href={`/${locale}/portal/admin/testimonials`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isTestimonialsActive
+                ? "text-[#0A5F42] bg-[#EAF2E7] shadow-xs"
+                : "text-[#4A5E52] hover:text-[#0A5F42] hover:bg-[#F6F9F5]"
+            }`}
+          >
+            <Star className="w-3.5 h-3.5" />
+            <span>{navLabels.testimonials}</span>
+          </Link>
+        </>
       )}
 
       {canManageFinance && (
@@ -145,6 +160,7 @@ export default function AdminPortalLayout({
       articles: "مقالات و مضامین",
       staff: "اساتذہ و عملہ",
       inquiries: "استفسارات و داخلہ",
+      testimonials: "طلبہ کے تاثرات",
       payments: "ادائیگیاں",
       paymentAccounts: "ادائیگی کھاتے",
       home: "مرکزی صفحہ",
@@ -161,6 +177,7 @@ export default function AdminPortalLayout({
       articles: "المقالات والمضامين",
       staff: "المعلمون والموظفون",
       inquiries: "الاستفسارات والقبول",
+      testimonials: "آراء الطلاب",
       payments: "المدفوعات",
       paymentAccounts: "حسابات الدفع",
       home: "الرئيسية",
@@ -177,6 +194,7 @@ export default function AdminPortalLayout({
       articles: "Articles & Blog",
       staff: "Faculty & Staff",
       inquiries: "Inquiries & Leads",
+      testimonials: "Student Reviews",
       payments: "Payments",
       paymentAccounts: "Payment Accounts",
       home: "Main Site",

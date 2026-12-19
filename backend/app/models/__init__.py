@@ -24,6 +24,7 @@ from app.models.curriculum import (
 from app.models.enrollment import Enrollment
 from app.models.payment import Payment, PaymentAccountConfig
 from app.models.inquiry import Inquiry
+from app.models.testimonial import StudentTestimonial
 from app.models.audit import AuditLog
 from app.models.examination import (
     QuestionBank,
@@ -58,6 +59,7 @@ __all__ = [
     "LessonResource",
     "LessonProgress",
     "Enrollment",
+    "StudentTestimonial",
     "Payment",
     "PaymentAccountConfig",
     "Inquiry",

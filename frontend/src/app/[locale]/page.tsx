@@ -35,7 +35,7 @@ export default async function LocalizedHomePage({
       <StatsSection dict={dict} locale={currentLocale} />
       <CoursesSection dict={dict} locale={currentLocale} />
       <AboutSection dict={dict} />
-      <TestimonialsSection dict={dict} />
+      <TestimonialsSection dict={dict} locale={currentLocale} />
       <WhatsAppCtaSection dict={dict} />
     </>
   );
