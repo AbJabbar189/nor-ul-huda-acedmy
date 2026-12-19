@@ -64,7 +64,15 @@ async def verify_csrf_token(request: Request) -> None:
     # Check origin/referer if present
     origin = request.headers.get("origin")
     if origin:
-        allowed = any(origin.startswith(allowed_origin) for allowed_origin in settings.CORS_ORIGINS)
+        normalized_origin = origin.rstrip("/")
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+        scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
+        same_origin = bool(host and normalized_origin == f"{scheme}://{host}")
+        allowed = (
+            "*" in settings.CORS_ORIGINS
+            or same_origin
+            or any(origin.startswith(allowed_origin) for allowed_origin in settings.CORS_ORIGINS)
+        )
         if not allowed and not settings.DEBUG:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
